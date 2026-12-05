@@ -141,6 +141,8 @@ def parse_evidence(text: str, direct: bool) -> Evidence | EvidenceWithDirect:
         if data == {}:
             raise ValueError("empty JSON object")
         if isinstance(data, dict):
+            # Invented quote keys carry no label evidence; any other unknown key still fails validation.
+            data = {k: v for k, v in data.items() if k in NEUTRAL or k == "direct_labels" or not k.endswith("_cite")}
             data = _fill(data, NEUTRAL)
         return model.model_validate(data)
     except (json.JSONDecodeError, ValidationError) as e:

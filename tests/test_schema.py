@@ -69,3 +69,13 @@ def test_direct_labels_accept_json_null_next_call_at():
     body = {**EV().model_dump(), "direct_labels": {"disposition": "Follow-up Required", "sub_disposition": "Further Discussion",
                                                    "lead_quality": "Medium", "next_call_at": None}}
     assert parse_evidence(json.dumps(body), direct=True).direct_labels.next_call_at is None
+
+
+def test_stray_cite_keys_are_dropped_not_fatal():   # AVT-027/040 round 2: an invented "next_step_cite" cost a re-ask or a fallback
+    ev = parse_evidence('{"next_step": "specific_callback", "next_step_cite": {"quote": "x", "turn": 3}}', direct=False)
+    assert ev.next_step == "specific_callback"
+
+
+def test_other_unknown_keys_still_fail():
+    with pytest.raises(ValueError):
+        parse_evidence('{"next_step": "further_discussion", "appointment_confirmed": true}', direct=False)

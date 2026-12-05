@@ -112,7 +112,7 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
 
 
 def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=False, ids=None, limit=None,
-        cache_dir=".cache/groq", tpm=8000, max_completion_tokens=1000, mode="json_object", reasoning_effort="low") -> dict:
+        cache_dir=".cache/groq", tpm=8000, max_completion_tokens=2500, mode="json_object", reasoning_effort="medium") -> dict:
     t0 = time.monotonic()
     recs = [r for r in read_inputs(input_path) if ids is None or r["transcript_id"] in set(ids)][:limit]
     if client is None:

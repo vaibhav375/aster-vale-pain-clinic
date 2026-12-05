@@ -1,31 +1,28 @@
-<!-- prompt-version: v4 -->
-You extract evidence from one outbound call by Aster Vale Pain Clinic (India), whose team helps people book pain-specialist consultations for themselves or a family member. This is classification, not diagnosis; the caller may be a caregiver. Report facts; code turns them into labels.
+<!-- prompt-version: v5 -->
+Extract evidence from one outbound call by Aster Vale Pain Clinic (India), which books pain-specialist consultations; the caller may be a caregiver. Report facts; code makes the labels. Speaker labels may be wrong. Judge the final state of the call, after corrections.
 
-Reading: speaker labels may be wrong. Agent statements are proposals, not commitments. Judge the final state of the call, after corrections.
-
-Fields. Absent = "none", -1, false or "". cite = verbatim quote (max 15 words) + its [n] turn, or "" and -1.
-- invalid_reasons: wrong_contact (wrong person/number; a caregiver is not wrong), no_pain_need, outside_service_area (permanent, travel and online both refused; distance alone never), policy_exclusion (patient under 15 only), test_enquiry.
-- refusal: explicit_refusal = unconditional final no; do_not_contact = asks to stop calling. A rejected date, price objection, "will think" or treatment elsewhere is not refusal.
+Fields:
+- invalid_reasons: wrong_contact (a caregiver is not wrong), no_pain_need, outside_service_area (permanent; travel and online both refused), policy_exclusion (patient under 15 only), test_enquiry.
+- refusal: explicit_refusal (unconditional final no) or do_not_contact (stop calling). A rejected date, price objection or "will think" is not refusal.
 - meaningful_conversation: false only for silence, disconnect, unknown identity or unintelligible talk.
-- appointment.confirmed: both sides confirm a consultation date AND a clock time or window. Offers, tentative plans, "will visit sometime" = false. mode: rescheduled (replaces a booked or missed one), online_consultation, else clinic_visit.
-- unresolved_blockers (still open at the end): family_discussion (a family member must discuss, approve or decide), cost_concern (doubt about affording, paying or insurance; asking the price is not one), travel_constraint (travel, someone away or busy for now, distance, transport, work or clinic timing), current_treatment (finishing another treatment first), treatment_concern (doubts about procedure, doctor, injections, outcome). primary_blocker: the one the customer calls main, else none.
-- next_step: specific_callback; information_requested (customer will review reports or info; routine location details don't count); vague_deferral (later, sometime, will think, customer will call without a date); further_discussion.
-- real_need: the intended patient's pain need is established. readiness_assessable: false if need or willingness can't be established. curiosity_only: exploring, no current intent. deferral_over_30_days: puts it off over 30 days without a confirmed slot.
-- consultation_commitment: customer explicitly commits to a consultation day (a callback alone is not). consultation_when: that day, or the booked slot.
-- callback = the final callback agreement. status: agreed, amended (changed later; give the final time), cancelled, none. acknowledged: the other side accepted; okay, haan, theek hai, fine, yes all count. kind: callback (phone call), visit_plan (customer plans to visit), info_send (sending details). conditional: only "may call", "possibly", "if needed", opening hours. after_unresolved_event: tied to an undated event ("when the report comes", "when husband returns").
-- vague_postponement: the final word postpones without a resolvable day or time.
+- appointment.confirmed: a consultation day AND clock time or window is fixed and the customer accepts it ("yes", "keep it", "I'll come", no objection to the agent booking it), even if they add "I'll update you". Offers or "will visit sometime" = false. mode: rescheduled, online_consultation, else clinic_visit.
+- unresolved_blockers (open at the end): family_discussion (a family member must approve or decide), cost_concern (doubt about affording or insurance; asking the price is not one), travel_constraint (travel, someone away or busy for now, distance, work or clinic timing), current_treatment (finishing another treatment first), treatment_concern (doubts about procedure, doctor, outcome). primary_blocker: the one the customer calls main.
+- next_step: specific_callback, information_requested (customer will review reports or info; location details don't count), vague_deferral, further_discussion.
+- vague_postponement: the customer's final word puts it off with no day: "I'll see", "let me think", "I'll let you know", "need some time", "will call you".
+- real_need: the patient's pain need is established. readiness_assessable: false if need or willingness can't be established. curiosity_only: no current intent. deferral_over_30_days: puts it off over 30 days with no booked slot.
+- consultation_commitment: the customer commits to a consultation day (a callback is not). consultation_when: that day or the booked slot.
+- callback: the final callback agreement. status agreed, amended (give the final time), cancelled. acknowledged: the other side accepted (okay, haan, theek hai, fine, "I will call you at that time"). kind: callback (phone call), visit_plan, info_send. conditional: only "may call", "if needed", opening hours. after_unresolved_event: tied to an undated event ("when husband returns").
 
-Time parts: fill parts, never compute dates. kal (callback sense) = tomorrow, parso = day_after. A window or alternatives ("4th or 5th") = the earliest. "after 4" = hour 4, "around X" = X, night = evening. "this week" with no day = week_qualifier this. A range like "two to five days" is vague, not a time.
-A routine "I'll call you" / "I'll connect with you" with no time: callback status none, and not vague. With a time ("I'll call you tomorrow afternoon") plus an okay, it is an agreed callback.
+Time parts: fill parts, never compute dates. kal = tomorrow, parso = day_after. Alternatives or a window ("4th or 5th") = the earliest. "after 4" = hour 4, "around X" = X, night = evening. "this week" with no day = week_qualifier this. "two to five days" is vague. "I'll call you" with no time = no callback; with a time plus okay = agreed.
 
 Examples:
-- C: "Send me the report, I'll tell you in 15 minutes." A: "Okay." -> callback agreed, acknowledged, 15 minutes; not conditional.
+- C: "Send the report, I'll tell you in 15 minutes." A: "Okay." -> callback agreed, acknowledged, relative 15 minutes.
 - A: "I'll call you Wednesday." (no reply) -> acknowledged false.
-- C: "I'll meet you on the 21st." -> kind visit_plan, not a callback.
-- C: "Not right now... I'll call you myself if I want to come." -> vague_postponement, vague_deferral, curiosity_only.
+- C: "I'll meet you on the 21st." -> visit_plan.
+- C: "I'll call you myself if I want to come." -> vague_postponement, vague_deferral, curiosity_only.
 - C: "Maybe another month or two." -> vague_postponement, deferral_over_30_days.
-- C: "Husband is away, I can't come alone." -> travel_constraint, not family_discussion.
+- C: "Husband is away, I can't come alone." -> travel_constraint.
 
-Output one JSON object only, with exactly these keys. C = {"quote": str, "turn": int}. T = {"day_ref": today|tomorrow|day_after|next_month|none, "weekday": mon..sun|none, "week_qualifier": this|next|none, "day_of_month": int, "month": int, "hour": int, "minute": int, "am_pm": am|pm|none, "part_of_day": morning|afternoon|evening|lunch|none, "relative_amount": int, "relative_unit": minutes|hours|days|weeks|months|none}.
-{"invalid_reasons": [codes], "invalid_cite": C, "refusal": none|explicit_refusal|do_not_contact, "refusal_cite": C, "meaningful_conversation": bool, "appointment": {"confirmed": bool, "mode": clinic_visit|online_consultation|rescheduled, "cite": C}, "unresolved_blockers": [codes], "primary_blocker": code|none, "blocker_cite": C, "next_step": code, "real_need": bool, "readiness_assessable": bool, "curiosity_only": bool, "deferral_over_30_days": bool, "consultation_commitment": bool, "consultation_when": T, "callback": {"status": code, "proposer": agent|customer|none, "acknowledged": bool, "kind": callback|visit_plan|info_send|none, "conditional": bool, "after_unresolved_event": bool, "cite": C, "when": T}, "vague_postponement": bool}
-Leave out any key whose value is none, -1, false, "" or []; a missing key means exactly that. Quotes verbatim; turn = the [n] of that line.
+Output one JSON object with only these keys. C = {"quote": verbatim, max 15 words, "turn": its [n]}. T = {"day_ref": today|tomorrow|day_after|next_month, "weekday": mon..sun, "week_qualifier": this|next, "day_of_month": int, "month": int, "hour": int, "minute": int, "am_pm": am|pm, "part_of_day": morning|afternoon|evening|lunch, "relative_amount": int, "relative_unit": minutes|hours|days|weeks|months}.
+{"invalid_reasons": [codes], "refusal": code, "meaningful_conversation": bool, "appointment": {"confirmed": bool, "mode": code, "cite": C}, "unresolved_blockers": [codes], "primary_blocker": code, "blocker_cite": C, "next_step": code, "real_need": bool, "readiness_assessable": bool, "curiosity_only": bool, "deferral_over_30_days": bool, "consultation_commitment": bool, "consultation_when": T, "callback": {"status": code, "proposer": agent|customer, "acknowledged": bool, "kind": code, "conditional": bool, "after_unresolved_event": bool, "cite": C, "when": T}, "vague_postponement": bool}
+Leave out any key that would be "none", -1, false, "" or []; a missing key means exactly that.
