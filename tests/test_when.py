@@ -64,3 +64,14 @@ def test_day_offset_counts_ist_calendar_days():
     start = to_ist("2026-11-09T23:30:00+05:30")
     assert day_offset(to_ist("2026-11-10T00:10:00+05:30"), start) == 1
     assert day_offset(to_ist("2026-11-09T18:00:00Z"), start) == 0  # 23:30 IST, same day
+
+
+def test_naive_timestamp_is_read_as_ist(monkeypatch):   # review: it followed the host timezone
+    import time
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        assert iso(to_ist("2026-12-05T10:00:00")) == "2026-12-05T10:00:00+05:30"
+    finally:
+        monkeypatch.undo()
+        time.tzset()

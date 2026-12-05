@@ -33,3 +33,9 @@ def test_read_inputs_rejects_duplicate_ids(tmp_path):
 def test_write_jsonl_null_is_json_null(tmp_path):
     write_jsonl(str(tmp_path / "o.jsonl"), [{"transcript_id": "A", "next_call_at": None}])
     assert '"next_call_at": null' in (tmp_path / "o.jsonl").read_text()
+
+
+def test_utf8_bom_is_accepted(tmp_path):   # review: spreadsheet exports add a BOM; it aborted the whole run
+    p = tmp_path / "in.jsonl"
+    p.write_bytes(b"\xef\xbb\xbf" + b'{"transcript_id": "A", "call_started_at": "2026-11-09T14:00:00+05:30", "timezone": "Asia/Kolkata", "transcript": "x"}\n')
+    assert read_inputs(str(p))[0]["transcript_id"] == "A"

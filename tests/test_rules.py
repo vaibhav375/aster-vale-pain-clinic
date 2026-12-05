@@ -55,3 +55,12 @@ def test_validate_output_rejects(patch):
 def test_same_day_consultation_after_11_is_high():  # pre-flight ruling: LQ offset is day-level
     late = to_ist("2026-11-09T15:00:00+05:30")
     assert label(EV(appointment=APPT, consultation_when=W(day_ref="today")), late)["lead_quality"] == "High"
+
+
+def test_valid_callback_is_specific_whatever_next_step_says():   # review: SUB ranks Specific Callback above the rest
+    ev = EV(next_step="further_discussion", callback=CB(status="agreed", acknowledged=True, kind="callback", when=W(day_ref="tomorrow", hour=4)))
+    assert L(ev)["sub_disposition"] == "Specific Callback" and L(ev)["next_call_at"] == "2026-11-10T16:00:00+05:30"
+
+
+def test_vague_deferral_step_gets_the_vague_fallback():   # F7: a final vague postponement is +3 days
+    assert L(EV(next_step="vague_deferral"))["next_call_at"] == "2026-11-12T11:00:00+05:30"

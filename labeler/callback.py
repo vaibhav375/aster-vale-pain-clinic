@@ -40,6 +40,6 @@ def next_call_at(disposition: str, ev: Evidence, start: datetime) -> str | None:
     if disposition == "Appointment Scheduled":
         return None
     cb = ev.callback
-    vague = (ev.vague_postponement or cb.status == "cancelled"
+    vague = (ev.vague_postponement or ev.next_step == "vague_deferral" or cb.status == "cancelled"
              or (_committed(cb) and (_event_open(cb) or is_this_week_only(cb.when))))
     return _days_at_11(start, 3 if vague else 1)

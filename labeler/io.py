@@ -10,7 +10,7 @@ OUTPUT_FIELDS = ("transcript_id", "disposition", "sub_disposition", "lead_qualit
 
 def read_inputs(path: str) -> list[dict]:
     rows, seen = [], set()
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:  # a BOM from spreadsheet exports is not an error
         for n, line in enumerate(f, 1):
             if not line.strip():
                 continue

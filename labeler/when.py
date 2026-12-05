@@ -12,7 +12,8 @@ DEFAULT_HOUR = 11  # F10: a day with no time
 
 
 def to_ist(ts: str) -> datetime:
-    return datetime.fromisoformat(ts).astimezone(IST)
+    t = datetime.fromisoformat(ts)
+    return t.replace(tzinfo=IST) if t.tzinfo is None else t.astimezone(IST)  # no offset: the clinic's own time
 
 
 def iso(t: datetime) -> str:

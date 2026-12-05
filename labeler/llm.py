@@ -93,6 +93,15 @@ def _retry_after(e: groq.APIStatusError) -> float:
         return DEFAULT_RETRY_AFTER
 
 
+def _failed_generation(e: groq.APIStatusError) -> str | None:
+    """Groq's json_object mode rejects invalid JSON with a 400 that carries the model's text; treat it as bad output."""
+    body = e.body if isinstance(e.body, dict) else {}
+    err = body.get("error", body) if isinstance(body.get("error", body), dict) else {}
+    if e.status_code == 400 and err.get("code") == "json_validate_failed":
+        return str(err.get("failed_generation") or "")
+    return None
+
+
 def call_evidence(client, *, model, messages, direct, mode, max_completion_tokens, throttle, cache_dir: Path,
                   cache_key: str, max_wait_s: float = 120, sleep=time.sleep, reasoning_effort: str = "low") -> CallResult:
     path = Path(cache_dir) / f"{cache_key}.json"
@@ -131,15 +140,21 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
             sleep(NET_BACKOFF[net_tries])
             net_tries += 1
             continue
-        except groq.APIStatusError as e:  # 413 and other 4xx: retrying will not help
-            raise LLMError(f"HTTP {e.status_code}: {str(e)[:300]}", usage, attempts) from None
+        except groq.APIStatusError as e:  # 413 and other 4xx: retrying will not help, except Groq's JSON check below
+            failed = _failed_generation(e)
+            if failed is None:
+                raise LLMError(f"HTTP {e.status_code}: {str(e)[:300]}", usage, attempts) from None
+            resp = None
 
-        for k, v in _usage(resp.usage).items():
-            usage[k] += v
-        choice = resp.choices[0]
-        raw = choice.message.content or ""
+        if resp is not None:
+            for k, v in _usage(resp.usage).items():
+                usage[k] += v
+            choice = resp.choices[0]
+            raw, finish = choice.message.content or "", choice.finish_reason
+        else:
+            raw, finish = failed, "json_validate_failed"
         try:
-            if choice.finish_reason == "length":
+            if finish == "length":
                 raise ValueError("output cut off at max_completion_tokens")
             ev = parse_evidence(raw, direct).model_dump()
         except ValueError as e:
@@ -154,4 +169,4 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"evidence": ev, "usage": usage}))
         tmp.replace(path)
-        return CallResult(ev, usage, attempts, False, choice.finish_reason, reask_error)
+        return CallResult(ev, usage, attempts, False, finish, reask_error)

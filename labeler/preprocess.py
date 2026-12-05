@@ -54,4 +54,10 @@ def render(turns: list[Turn], max_tokens: int = 3300) -> str:
             break
         lo = KEEP_HEAD + (middle - k) // 2
         out = "\n".join(text[:lo] + [f"[… {k} turns omitted …]"] + text[lo + k:])
-    return out
+    lines = out.split("\n")
+    while estimate_tokens("\n".join(lines)) > max_tokens:  # few, long turns: halve the longest line, keeping both ends
+        i = max(range(len(lines)), key=lambda j: len(lines[j]))
+        line = lines[i]
+        keep = len(line) // 4
+        lines[i] = f"{line[:keep]} … {line[-keep:]}"
+    return "\n".join(lines)

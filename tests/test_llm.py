@@ -116,3 +116,24 @@ def test_throttle_waits_for_window():
 def test_response_format_modes():
     assert response_format("json_object", False) == {"type": "json_object"}
     assert response_format("strict", False)["json_schema"]["strict"] is True
+
+
+def json_validate_failed(generation):
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    body = {"message": "Failed to generate JSON", "type": "invalid_request_error", "code": "json_validate_failed",
+            "failed_generation": generation}
+    return groq.BadRequestError("json_validate_failed", response=httpx.Response(400, request=req), body=body)
+
+
+def test_groq_json_validation_400_gets_the_reask(tmp_path):   # review: Groq rejects bad JSON server-side with a 400
+    c = FakeClient([json_validate_failed('{"next_step": '), (VALID, "stop")])
+    res = run(c, tmp_path)
+    assert res.evidence and len(c.calls) == 2 and res.reask_error
+    assert c.calls[1]["messages"][-2] == {"role": "assistant", "content": '{"next_step": '}
+
+
+def test_other_400s_still_fail_at_once(tmp_path):
+    c = FakeClient([http_error(groq.BadRequestError, 400)])
+    with pytest.raises(LLMError):
+        run(c, tmp_path)
+    assert len(c.calls) == 1

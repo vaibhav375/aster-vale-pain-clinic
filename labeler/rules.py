@@ -55,7 +55,9 @@ def sub_disposition(disp: str, ev: Evidence, start: datetime) -> str:
     if ev.unresolved_blockers:
         found = {_title(b) for b in ev.unresolved_blockers}
         return next(s for s in SUB_TIEBREAK if s in found)
-    if ev.next_step == "specific_callback" and not valid_callback_time(ev, start):
+    if valid_callback_time(ev, start):
+        return "Specific Callback"  # SUB tie-break: ranks above Information Requested, Vague Deferral, Further Discussion
+    if ev.next_step == "specific_callback":
         return "Vague Deferral" if ev.vague_postponement else "Further Discussion"
     return _title(ev.next_step)
 

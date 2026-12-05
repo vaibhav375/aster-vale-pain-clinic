@@ -18,6 +18,10 @@ set -a; . ./.env; set +a
 .venv/bin/python label_calls.py data/input_50.jsonl predictions.jsonl
 ```
 
+> **On a free Groq key, 50 calls can need slightly more than one day's 200K-token quota.** If the summary says
+> "Daily quota reached", run the same command again once the quota frees up (Groq's window is a rolling 24 hours).
+> Finished calls are cached, so the second run only labels the calls that got fallbacks.
+
 Input: JSONL with `transcript_id`, `call_started_at`, `timezone`, `transcript`. Output: one line per input, in input order, with exactly
 `transcript_id`, `disposition`, `sub_disposition`, `lead_quality`, `next_call_at`. A side log (`predictions.log.jsonl`) holds the
 evidence, token usage, re-asks and any fallback reason for every call, and a summary prints at the end.

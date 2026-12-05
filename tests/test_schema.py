@@ -85,3 +85,9 @@ def test_cite_turn_given_as_list_is_unwrapped():   # AVT-028 v5 probe: "turn": [
     ev = parse_evidence('{"next_step": "further_discussion", "blocker_cite": {"quote": "x", "turn": [65]},'
                         ' "callback": {"cite": {"quote": "y", "turn": []}}}', direct=False)
     assert ev.blocker_cite.turn == 65 and ev.callback.cite.turn == -1
+
+
+def test_enum_spelling_drift_is_normalised():   # review: "sunday" failed the record twice and forced a fallback
+    ev = parse_evidence('{"meaningful_conversation": true, "consultation_when": {"weekday": "Sunday"}, '
+                        '"callback": {"status": "Agreed", "when": {"weekday": "wednesday"}}}', direct=False)
+    assert ev.consultation_when.weekday == "sun" and ev.callback.status == "agreed" and ev.callback.when.weekday == "wed"

@@ -125,6 +125,22 @@ NEUTRAL = {
 }
 
 
+_WEEKDAY = {"monday": "mon", "tuesday": "tue", "wednesday": "wed", "thursday": "thu", "friday": "fri",
+            "saturday": "sat", "sunday": "sun"}
+
+
+def _norm_codes(node, key=""):
+    """Codes in any case or as full weekday names ("Sunday") are read as the schema's codes; quotes are left alone."""
+    if isinstance(node, dict):
+        return {k: v if k in ("quote", "direct_labels") else _norm_codes(v, k) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_norm_codes(v, key) for v in node]
+    if isinstance(node, str):
+        code = node.strip().lower()
+        return _WEEKDAY.get(code, code) if key == "weekday" else code
+    return node
+
+
 def _unwrap_turns(node):
     """A cite's turn sent as [n] or [] (quote evidence only, never a label input) becomes n or -1."""
     if isinstance(node, dict):
@@ -153,7 +169,7 @@ def parse_evidence(text: str, direct: bool) -> Evidence | EvidenceWithDirect:
         if isinstance(data, dict):
             # Invented quote keys carry no label evidence; any other unknown key still fails validation.
             data = {k: v for k, v in data.items() if k in NEUTRAL or k == "direct_labels" or not k.endswith("_cite")}
-            data = _fill(_unwrap_turns(data), NEUTRAL)
+            data = _fill(_unwrap_turns(_norm_codes(data)), NEUTRAL)
         return model.model_validate(data)
     except (json.JSONDecodeError, ValidationError) as e:
         raise ValueError(str(e)) from None
