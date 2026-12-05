@@ -1,0 +1,10 @@
+.env
+.venv/
+.cache/
+runs/
+__pycache__/
+.pytest_cache/
+research_notes/
+reports/
+submission.zip
+.superpowers/
