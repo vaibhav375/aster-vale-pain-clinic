@@ -108,9 +108,40 @@ def strict_schema(direct: bool) -> dict:
     return {"name": "evidence", "strict": True, "schema": _strict(raw, raw.get("$defs", {}))}
 
 
+_CITE = {"quote": "", "turn": -1}
+_WHEN = {"day_ref": "none", "weekday": "none", "week_qualifier": "none", "day_of_month": -1, "month": -1,
+         "hour": -1, "minute": -1, "am_pm": "none", "part_of_day": "none", "relative_amount": -1, "relative_unit": "none"}
+# What an omitted (or null) key means. The prompt tells the model it may omit none / -1 / false / "" / [] values.
+NEUTRAL = {
+    "invalid_reasons": [], "invalid_cite": _CITE, "refusal": "none", "refusal_cite": _CITE,
+    "meaningful_conversation": False,
+    "appointment": {"confirmed": False, "mode": "clinic_visit", "cite": _CITE},
+    "unresolved_blockers": [], "primary_blocker": "none", "blocker_cite": _CITE, "next_step": "further_discussion",
+    "real_need": False, "readiness_assessable": False, "curiosity_only": False, "deferral_over_30_days": False,
+    "consultation_commitment": False, "consultation_when": _WHEN,
+    "callback": {"status": "none", "proposer": "none", "acknowledged": False, "kind": "none", "conditional": False,
+                 "after_unresolved_event": False, "cite": _CITE, "when": _WHEN},
+    "vague_postponement": False,
+}
+
+
+def _fill(value, neutral):
+    if value is None:
+        return copy.deepcopy(neutral)
+    if isinstance(neutral, dict) and isinstance(value, dict):
+        return {**{k: _fill(value.get(k), v) for k, v in neutral.items()},
+                **{k: v for k, v in value.items() if k not in neutral}}  # unknown keys kept, so extra="forbid" still catches them
+    return value
+
+
 def parse_evidence(text: str, direct: bool) -> Evidence | EvidenceWithDirect:
     model = EvidenceWithDirect if direct else Evidence
     try:
-        return model.model_validate(json.loads(text))
+        data = json.loads(text)
+        if data == {}:
+            raise ValueError("empty JSON object")
+        if isinstance(data, dict):
+            data = _fill(data, NEUTRAL)
+        return model.model_validate(data)
     except (json.JSONDecodeError, ValidationError) as e:
         raise ValueError(str(e)) from None

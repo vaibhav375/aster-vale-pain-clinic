@@ -40,3 +40,26 @@ def test_parse_evidence_rejects_bad_enum():
     bad["refusal"] = "maybe"
     with pytest.raises(ValueError):
         parse_evidence(json.dumps(bad), direct=False)
+
+
+def test_parse_evidence_fills_omitted_keys_with_neutral_values():
+    ev = parse_evidence('{"next_step": "vague_deferral", "real_need": true, "callback": {"status": "agreed", "when": {"hour": 4}}}', direct=False)
+    assert ev.next_step == "vague_deferral" and ev.real_need is True
+    assert ev.meaningful_conversation is False and ev.invalid_reasons == [] and ev.refusal == "none"
+    assert ev.callback.status == "agreed" and ev.callback.when.hour == 4 and ev.callback.when.day_ref == "none"
+    assert ev.consultation_when.minute == -1 and ev.callback.cite.quote == ""
+
+
+def test_parse_evidence_null_means_neutral():
+    ev = parse_evidence('{"refusal": null, "blocker_cite": null, "next_step": "further_discussion"}', direct=False)
+    assert ev.refusal == "none" and ev.blocker_cite.turn == -1
+
+
+def test_parse_evidence_still_requires_direct_labels_when_direct():
+    with pytest.raises(ValueError):
+        parse_evidence('{"next_step": "further_discussion"}', direct=True)
+
+
+def test_parse_evidence_rejects_empty_object():
+    with pytest.raises(ValueError):
+        parse_evidence("{}", direct=False)
