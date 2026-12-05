@@ -107,3 +107,14 @@ def test_mode_change_does_not_reuse_cache(tmp_path):
     go(tmp_path, [OK] * 3, mode="strict")
     client, _, _, _ = go(tmp_path, [OK] * 3, mode="json_object")
     assert len(client.calls) == 3
+
+
+def test_failed_call_still_counts_its_tokens(tmp_path):
+    client, summary, _, log = go(tmp_path, [("{bad", "stop"), ("{bad", "stop"), OK, OK])
+    assert log[0]["fallback_reason"].startswith("llm_error") and log[0]["attempts"] == 2
+    assert log[0]["usage"]["prompt_tokens"] == 200 and summary["prompt_tokens"] == 400
+
+
+def test_reask_reason_is_logged(tmp_path):
+    _, _, _, log = go(tmp_path, [("{bad", "stop"), OK, OK, OK])
+    assert log[0]["attempts"] == 2 and "line 1" in log[0]["reask_error"] and log[1]["reask_error"] is None

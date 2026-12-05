@@ -20,7 +20,11 @@ class BudgetExceeded(Exception):
 
 
 class LLMError(Exception):
-    """413, repeated invalid output, or retries exhausted."""
+    """413, repeated invalid output, or retries exhausted. Carries the tokens already spent."""
+
+    def __init__(self, msg, usage=None, attempts=0):
+        super().__init__(msg)
+        self.usage, self.attempts = usage or {}, attempts
 
 
 @dataclass
@@ -30,6 +34,7 @@ class CallResult:
     attempts: int = 0
     cached: bool = False
     finish_reason: str | None = None
+    reask_error: str | None = None
 
 
 class TokenThrottle:
@@ -103,6 +108,7 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
     msgs = list(messages)
     usage = {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0}
     attempts = rate_tries = net_tries = reasks = 0
+    reask_error = None
     while True:
         throttle.wait(estimate_tokens("".join(m["content"] for m in msgs) + json.dumps(fmt)) + max_completion_tokens)
         attempts += 1
@@ -116,17 +122,17 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
                 raise BudgetExceeded(f"429, retry-after {wait:.0f}s") from None
             rate_tries += 1
             if rate_tries > RATE_RETRIES:
-                raise LLMError("429 retries exhausted") from None
+                raise LLMError("429 retries exhausted", usage, attempts) from None
             sleep(wait)
             continue
         except (groq.APITimeoutError, groq.APIConnectionError, groq.InternalServerError) as e:
             if net_tries >= len(NET_BACKOFF):
-                raise LLMError(f"network/5xx retries exhausted: {type(e).__name__}") from None
+                raise LLMError(f"network/5xx retries exhausted: {type(e).__name__}", usage, attempts) from None
             sleep(NET_BACKOFF[net_tries])
             net_tries += 1
             continue
         except groq.APIStatusError as e:  # 413 and other 4xx: retrying will not help
-            raise LLMError(f"HTTP {e.status_code}: {str(e)[:300]}") from None
+            raise LLMError(f"HTTP {e.status_code}: {str(e)[:300]}", usage, attempts) from None
 
         for k, v in _usage(resp.usage).items():
             usage[k] += v
@@ -138,8 +144,9 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
             ev = parse_evidence(raw, direct).model_dump()
         except ValueError as e:
             if reasks:
-                raise LLMError(f"invalid output after re-ask: {str(e)[:200]}") from None
+                raise LLMError(f"invalid output after re-ask: {str(e)[:200]}", usage, attempts) from None
             reasks += 1
+            reask_error = str(e)[:300]
             msgs = msgs + [{"role": "assistant", "content": raw},
                            {"role": "user", "content": f"Invalid output: {str(e)[:300]}. Reply with valid JSON only."}]
             continue
@@ -147,4 +154,4 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"evidence": ev, "usage": usage}))
         tmp.replace(path)
-        return CallResult(ev, usage, attempts, False, choice.finish_reason)
+        return CallResult(ev, usage, attempts, False, choice.finish_reason, reask_error)

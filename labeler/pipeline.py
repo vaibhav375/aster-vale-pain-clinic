@@ -10,7 +10,7 @@ from labeler.io import read_inputs, write_jsonl
 from labeler.llm import (BudgetExceeded, LLMError, TokenThrottle, cache_key, call_evidence, check_model_available,
                          make_client)
 from labeler.preprocess import parse_turns, render
-from labeler.rules import fallback_labels, label, validate_output
+from labeler.rules import ALLOWED_PAIRS, fallback_labels, label, validate_output
 from labeler.schema import Evidence, parse_evidence
 from labeler.when import iso, to_ist
 
@@ -23,7 +23,8 @@ CITES = ("invalid_cite", "refusal_cite", "blocker_cite", "appointment.cite", "ca
 DIRECT_SPEC = ('\nDev comparison: also add key "direct_labels": {"disposition": str, "sub_disposition": str, '
                '"lead_quality": str, "next_call_at": ISO +05:30 time or "null"}, your own best labels using the '
                'workbook names (Appointment Scheduled / Follow-up Required / Not Interested / Invalid Lead / '
-               'Unable to Assess; High / Medium / Low / Not Qualified / Not Assessable).')
+               'Unable to Assess; High / Medium / Low / Not Qualified / Not Assessable). sub_disposition is one of: '
+               + ', '.join(s for subs in ALLOWED_PAIRS.values() for s in subs) + '.')
 
 
 def load_prompt() -> tuple[str, str, str]:
@@ -78,7 +79,7 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
     t0, tid = time.monotonic(), rec["transcript_id"]
     start = to_ist(rec["call_started_at"])
     row = {"transcript_id": tid, "evidence": None, "direct_labels": None, "usage": {}, "attempts": 0,
-           "cached": False, "unverified_cites": [], "fallback_reason": None}
+           "cached": False, "unverified_cites": [], "fallback_reason": None, "reask_error": None}
     out = None
     try:
         if ctx.budget_exhausted:
@@ -87,7 +88,8 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
                             direct=ctx.direct, mode=ctx.mode, max_completion_tokens=ctx.max_completion_tokens,
                             throttle=ctx.throttle, cache_dir=Path(ctx.cache_dir),
                             cache_key=cache_key(ctx.model, f"{ctx.prompt_version}/{ctx.mode}", ctx.direct, rec))
-        row.update(evidence=res.evidence, usage=res.usage, attempts=res.attempts, cached=res.cached)
+        row.update(evidence=res.evidence, usage=res.usage, attempts=res.attempts, cached=res.cached,
+                   reask_error=res.reask_error)
         ev = parse_evidence(json.dumps(res.evidence), ctx.direct)
         if ctx.direct:
             row["direct_labels"] = ev.direct_labels.model_dump()
@@ -99,7 +101,7 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
         ctx.budget_exhausted = True
         row["fallback_reason"] = "daily_quota"
     except LLMError as e:
-        row["fallback_reason"] = f"llm_error: {e}"
+        row.update(usage=e.usage, attempts=e.attempts, fallback_reason=f"llm_error: {e}")
     except Exception as e:  # never lose a record
         row["fallback_reason"] = f"error: {type(e).__name__}: {e}"
     if row["fallback_reason"]:
