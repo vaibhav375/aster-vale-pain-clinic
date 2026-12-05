@@ -1,3 +1,4 @@
+import pytest
 import json
 
 from gender.cues import name_gender
@@ -41,3 +42,13 @@ def test_ms_degree_is_not_an_address():
 
 def test_discussing_with_husband_is_not_a_handover():  # AVT-011: "I will talk to my husband and tell you"
     assert score_call(call("AVT-011"))["mixed_call"] is False
+
+
+@pytest.mark.parametrize("name,gender", [("Dev Mehta", "M"), ("Rahul Sharma", "M"), ("Amit Gupta", "M"), ("Priya Verma", "F")])
+def test_full_name_is_judged_by_first_name(name, gender):   # AVT-041: "Dev Mehta ji" scored female from the surname ending
+    assert name_gender(name)[0] == gender
+
+
+@pytest.mark.parametrize("surname", ["Mehta", "Sharma", "Gupta", "Verma", "Mishra", "Joshi", "Tiwari"])
+def test_common_surname_alone_gives_no_cue(surname):   # "Mehta ji" says nothing about gender
+    assert name_gender(surname) == (None, 0)

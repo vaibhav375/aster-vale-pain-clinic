@@ -42,8 +42,17 @@ STOP = {"Speaking", "Calling", "From", "Fine", "Okay", "Sure", "Not", "Here", "T
         "Telling", "Asking", "Saying", "Coming", "Talking", "Looking", "Interested", "Busy", "Out", "Sorry"}
 
 
+# Common surnames that end like female first names; the ending rule must not read them ("Dev Mehta ji").
+SURNAMES = {"mehta", "sharma", "gupta", "verma", "mishra", "joshi", "tiwari", "sinha", "batra", "chopra", "malhotra",
+            "arora", "khanna", "bhatia", "saxena", "trivedi", "dwivedi", "chaturvedi", "pandya", "shukla", "kohli",
+            "sethi", "bajaj", "dutta", "bhalla", "chawla", "ahuja", "garcha", "mukherjee", "banerjee", "chatterjee",
+            "agarwal", "bansal", "goyal", "jain", "naidu", "shetty", "hegde", "kulkarni", "desai", "patel", "rana"}
+
+
 def name_gender(name: str) -> tuple[str | None, float]:
-    n = name.lower()
+    n = name.lower().split()[0] if name.split() else ""  # a full name is judged by its first name
+    if n in SURNAMES:
+        return None, 0
     if n in FEMALE:
         return "F", 1.0
     if n in MALE:
