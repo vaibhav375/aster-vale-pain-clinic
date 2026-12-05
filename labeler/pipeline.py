@@ -72,6 +72,7 @@ class RunContext:
     system: str = ""
     user_tmpl: str = ""
     prompt_version: str = ""
+    reasoning_effort: str = "low"
     budget_exhausted: bool = False
 
 
@@ -86,8 +87,8 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
             raise BudgetExceeded("daily quota reached earlier in this run")
         res = call_evidence(ctx.client, model=ctx.model, messages=build_messages(rec, ctx.system, ctx.user_tmpl),
                             direct=ctx.direct, mode=ctx.mode, max_completion_tokens=ctx.max_completion_tokens,
-                            throttle=ctx.throttle, cache_dir=Path(ctx.cache_dir),
-                            cache_key=cache_key(ctx.model, f"{ctx.prompt_version}/{ctx.mode}", ctx.direct, rec))
+                            throttle=ctx.throttle, cache_dir=Path(ctx.cache_dir), reasoning_effort=ctx.reasoning_effort,
+                            cache_key=cache_key(ctx.model, f"{ctx.prompt_version}/{ctx.mode}/{ctx.reasoning_effort}", ctx.direct, rec))
         row.update(evidence=res.evidence, usage=res.usage, attempts=res.attempts, cached=res.cached,
                    reask_error=res.reask_error)
         ev = parse_evidence(json.dumps(res.evidence), ctx.direct)
@@ -111,7 +112,7 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
 
 
 def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=False, ids=None, limit=None,
-        cache_dir=".cache/groq", tpm=8000, max_completion_tokens=1000, mode="json_object") -> dict:
+        cache_dir=".cache/groq", tpm=8000, max_completion_tokens=1000, mode="json_object", reasoning_effort="low") -> dict:
     t0 = time.monotonic()
     recs = [r for r in read_inputs(input_path) if ids is None or r["transcript_id"] in set(ids)][:limit]
     if client is None:
@@ -121,7 +122,7 @@ def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=Fal
     if direct and mode == "json_object":
         system += DIRECT_SPEC  # strict mode carries it in the schema
     ctx = RunContext(client, model, direct, mode, TokenThrottle(tpm), cache_dir, max_completion_tokens,
-                     system, user_tmpl, version)
+                     system, user_tmpl, version, reasoning_effort=reasoning_effort)
     outs, rows = [], []
     for rec in recs:
         out, row = label_record(rec, ctx)
@@ -137,17 +138,19 @@ def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=Fal
         tok.update(r["usage"])
     used = [r["usage"] for r in rows if r["usage"]]
     per_call = sum(u["prompt_tokens"] + u["completion_tokens"] for u in used) / len(used) if used else 0
+    counted = sum(u["prompt_tokens"] - u["cached_tokens"] + u["completion_tokens"] for u in used) / len(used) if used else 0
     pin, pcached, pout = PRICES.get(model, (0, 0, 0))
     cost = ((tok["prompt_tokens"] - tok["cached_tokens"]) * pin + tok["cached_tokens"] * pcached
             + tok["completion_tokens"] * pout) / 1e6
     summary = {
-        "model": model, "prompt_version": version, "mode": mode, "direct": direct, "records": len(rows),
+        "model": model, "prompt_version": version, "mode": mode, "reasoning_effort": reasoning_effort, "direct": direct, "records": len(rows),
         "api_calls": sum(r["attempts"] for r in rows if not r["cached"]),
         "cache_hits": sum(r["cached"] for r in rows),
         "fallbacks": dict(collections.Counter(r["fallback_reason"].split(":")[0] for r in rows if r["fallback_reason"])),
         "prompt_tokens": tok["prompt_tokens"], "cached_tokens": tok["cached_tokens"],
         "completion_tokens": tok["completion_tokens"], "est_cost_usd": round(cost, 4),
         "runtime_s": round(time.monotonic() - t0, 1), "projected_uncached_per_50": round(per_call * 50),
+        "projected_counted_per_50": round(counted * 50),  # Groq: cached tokens do not count toward rate limits
     }
     if ctx.budget_exhausted:
         print("Daily quota reached: re-run the same command later to finish (finished records are cached).")

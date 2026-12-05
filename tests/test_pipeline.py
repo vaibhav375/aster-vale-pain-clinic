@@ -130,3 +130,15 @@ def test_default_mode_is_json_object(monkeypatch):
     label_calls.main(["in.jsonl", "out.jsonl"])
     assert seen["mode"] == "json_object"
     assert inspect.signature(run).parameters["mode"].default == "json_object"
+
+
+def test_reasoning_effort_reaches_the_api_and_the_cache_key(tmp_path):
+    client, _, _, _ = go(tmp_path, [OK] * 3, reasoning_effort="medium")
+    assert {c["reasoning_effort"] for c in client.calls} == {"medium"}
+    client, _, _, _ = go(tmp_path, [OK] * 3)  # default effort: cache from the medium run must not be reused
+    assert len(client.calls) == 3 and {c["reasoning_effort"] for c in client.calls} == {"low"}
+
+
+def test_summary_projects_counted_tokens(tmp_path):
+    _, summary, _, _ = go(tmp_path, [OK] * 3)
+    assert summary["projected_counted_per_50"] == (100 - 40 + 20) * 50  # cached tokens do not count toward Groq limits

@@ -94,7 +94,7 @@ def _retry_after(e: groq.APIStatusError) -> float:
 
 
 def call_evidence(client, *, model, messages, direct, mode, max_completion_tokens, throttle, cache_dir: Path,
-                  cache_key: str, max_wait_s: float = 120, sleep=time.sleep) -> CallResult:
+                  cache_key: str, max_wait_s: float = 120, sleep=time.sleep, reasoning_effort: str = "low") -> CallResult:
     path = Path(cache_dir) / f"{cache_key}.json"
     if path.exists():
         try:
@@ -114,7 +114,7 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
         attempts += 1
         try:
             resp = client.chat.completions.create(
-                model=model, messages=msgs, temperature=0, top_p=1, seed=42, reasoning_effort="low",
+                model=model, messages=msgs, temperature=0, top_p=1, seed=42, reasoning_effort=reasoning_effort,
                 max_completion_tokens=max_completion_tokens, response_format=fmt, stream=False)
         except groq.RateLimitError as e:
             wait = _retry_after(e)

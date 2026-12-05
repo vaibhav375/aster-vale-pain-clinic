@@ -22,10 +22,12 @@ def main(argv=None) -> int:
     ap.add_argument("--tpm", type=int, default=8000)
     ap.add_argument("--max-completion-tokens", type=int, default=1000)
     ap.add_argument("--mode", choices=("strict", "json_object"), default="json_object")
+    ap.add_argument("--reasoning-effort", choices=("low", "medium", "high"), default="low")
     a = ap.parse_args(argv)
     summary = run(a.input, a.output, model=a.model, direct=a.direct_labels,
                   ids=a.ids.split(",") if a.ids else None, limit=a.limit, cache_dir=a.cache_dir, tpm=a.tpm,
-                  max_completion_tokens=a.max_completion_tokens, mode=a.mode)
+                  max_completion_tokens=a.max_completion_tokens, mode=a.mode,
+                  reasoning_effort=a.reasoning_effort)
     print(json.dumps(summary, indent=1))
     return 0  # the output always holds every input ID, fallbacks included
 
