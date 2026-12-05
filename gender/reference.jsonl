@@ -1,0 +1,50 @@
+{"transcript_id": "AVT-001", "gender": "Female", "basis": "agent ma'am x26; [64] 'my husband is away'; [22] 'My name is Farina'", "reviewed": false}
+{"transcript_id": "AVT-002", "gender": "Male", "basis": "agent sir x16; [78] 'Ritesh sir'; patients are caller's father and mother", "reviewed": false}
+{"transcript_id": "AVT-003", "gender": "Male", "basis": "[121],[127] 'I will consult my wife'; agent [4] 'Yes sir'", "reviewed": false}
+{"transcript_id": "AVT-004", "gender": "Male", "basis": "[2] 'speaking with Vikram?'; [5] 'She is my mother'; agent sir x12", "reviewed": false}
+{"transcript_id": "AVT-005", "gender": "Male", "basis": "[3] 'Hi Mahesh sir'; agent sir x17", "reviewed": false}
+{"transcript_id": "AVT-006", "gender": "Male", "basis": "[2] 'Hi Prakash sir'; agent sir x15", "reviewed": false}
+{"transcript_id": "AVT-007", "gender": "Male", "basis": "[3],[5] 'Mr. Kartik'; agent sir x9; patient is caller's mother", "reviewed": false}
+{"transcript_id": "AVT-008", "gender": "Female", "basis": "mixed: husband opens [5], wife speaks [10]-[79] (327 words, ma'am), husband ends [80]+ (sir)", "reviewed": false}
+{"transcript_id": "AVT-009", "gender": "Male", "basis": "agent sir x14; [8] looking for my mother", "reviewed": false}
+{"transcript_id": "AVT-010", "gender": "Female", "basis": "agent ma'am x18 throughout", "reviewed": false}
+{"transcript_id": "AVT-011", "gender": "Female", "basis": "agent ma'am x18; [27],[43] 'my husband'", "reviewed": false}
+{"transcript_id": "AVT-012", "gender": "Male", "basis": "agent sir x12; [23] 'even my wife is a doctor'", "reviewed": false}
+{"transcript_id": "AVT-013", "gender": "Male", "basis": "[3] 'Sajid Vey ji'; agent sir x24; [26] 'She is my mother'", "reviewed": false}
+{"transcript_id": "AVT-014", "gender": "Male", "basis": "[4] 'Hi Bhaskar sir'; agent sir x10", "reviewed": false}
+{"transcript_id": "AVT-015", "gender": "Male", "basis": "[32] 'Rayan ji'; agent sir; 'the madam' [50] is the doctor, not the caller", "reviewed": false}
+{"transcript_id": "AVT-016", "gender": "Female", "basis": "[2] 'I am Meera speaking'; agent ma'am x22; mother-in-law is patient", "reviewed": false}
+{"transcript_id": "AVT-017", "gender": "Male", "basis": "[3] 'sir... Arinveer?'; agent sir x14", "reviewed": false}
+{"transcript_id": "AVT-018", "gender": "Male", "basis": "agent sir x8; patient is caller's father", "reviewed": false}
+{"transcript_id": "AVT-019", "gender": "Male", "basis": "agent [63] 'Okay, okay sir' only; patient is caller's mother; weak", "reviewed": false}
+{"transcript_id": "AVT-020", "gender": "Male", "basis": "agent sir x17; [61] 'my wife will have to take leave'", "reviewed": false}
+{"transcript_id": "AVT-021", "gender": "Female", "basis": "agent ma'am x13; patient is caller's mother", "reviewed": false}
+{"transcript_id": "AVT-022", "gender": "Male", "basis": "agent sir x4; short call", "reviewed": false}
+{"transcript_id": "AVT-023", "gender": "Female", "basis": "agent ma'am x18", "reviewed": false}
+{"transcript_id": "AVT-024", "gender": "Male", "basis": "agent sir x11", "reviewed": false}
+{"transcript_id": "AVT-025", "gender": "Female", "basis": "agent ma'am x21; [18] 'I'm a single mother'", "reviewed": false}
+{"transcript_id": "AVT-026", "gender": "Female", "basis": "agent ma'am x3; short call; weak", "reviewed": false}
+{"transcript_id": "AVT-027", "gender": "Male", "basis": "agent sir x9; patient is caller's mother", "reviewed": false}
+{"transcript_id": "AVT-028", "gender": "Female", "basis": "agent ma'am x5; [25] 'I had a C-section'; [26] 'my husband'", "reviewed": false}
+{"transcript_id": "AVT-029", "gender": "Male", "basis": "agent sir x3", "reviewed": false}
+{"transcript_id": "AVT-030", "gender": "Female", "basis": "[23] 'I am Nandita'; agent ma'am x7", "reviewed": false}
+{"transcript_id": "AVT-031", "gender": "Male", "basis": "[77] 'My name is Nalin Venn'; [80] number is 'my wife's'; agent sir x2", "reviewed": false}
+{"transcript_id": "AVT-032", "gender": "Male", "basis": "[2] 'Mr. Vikram Dev Venn'; 'Vikram ji'", "reviewed": false}
+{"transcript_id": "AVT-033", "gender": "Male", "basis": "[3] 'Mr. R S Dheer'; agent sir x3", "reviewed": false}
+{"transcript_id": "AVT-034", "gender": "Male", "basis": "[10] 'my wife has knee pain'; agent sir x6", "reviewed": false}
+{"transcript_id": "AVT-035", "gender": "Male", "basis": "[19] 'My name is Sameer'; 'Sameer ji'; agent sir x2", "reviewed": false}
+{"transcript_id": "AVT-036", "gender": "Female", "basis": "agent ma'am x8; [19]-[20] patient is 'your husband' / 'Husband'", "reviewed": false}
+{"transcript_id": "AVT-037", "gender": "Female", "basis": "agent ma'am x9; [79] 'if my son has time'", "reviewed": false}
+{"transcript_id": "AVT-038", "gender": "Male", "basis": "agent sir x6", "reviewed": false}
+{"transcript_id": "AVT-039", "gender": "Male", "basis": "self-introduction name Zayan; no agent address; name only", "reviewed": false}
+{"transcript_id": "AVT-040", "gender": "Male", "basis": "agent sir x18; patients are caller's parents", "reviewed": false}
+{"transcript_id": "AVT-041", "gender": "Male", "basis": "agent sir x23", "reviewed": false}
+{"transcript_id": "AVT-042", "gender": "Male", "basis": "single agent 'Sir' [6] in a 16-turn call; weak", "reviewed": false}
+{"transcript_id": "AVT-043", "gender": "Female", "basis": "agent ma'am x11", "reviewed": false}
+{"transcript_id": "AVT-044", "gender": "Male", "basis": "[89] 'My name is Naren Suri'; [90] 'Mr. Naren'; agent sir x2", "reviewed": false}
+{"transcript_id": "AVT-045", "gender": "Male", "basis": "agent sir x8", "reviewed": false}
+{"transcript_id": "AVT-046", "gender": "Female", "basis": "agent ma'am x20", "reviewed": false}
+{"transcript_id": "AVT-047", "gender": "Male", "basis": "agent sir x12", "reviewed": false}
+{"transcript_id": "AVT-048", "gender": "Male", "basis": "agent sir x2; patient is caller's mother", "reviewed": false}
+{"transcript_id": "AVT-049", "gender": "Male", "basis": "[63] 'Mr. Pranav'; no agent ma'am/sir", "reviewed": false}
+{"transcript_id": "AVT-050", "gender": "Male", "basis": "[2] 'Mr. Naren Suri'; agent sir x6", "reviewed": false}
