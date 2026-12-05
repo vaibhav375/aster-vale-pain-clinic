@@ -37,3 +37,11 @@ def test_compare_direct_recomputes_rules_from_evidence():
     c = compare_direct([row], gold)
     assert c["disposition"] == {"rules": 1.0, "direct": 0.0, "n": 1}
     assert c["next_call_at"] == {"rules": 1.0, "direct": 0.0, "n": 1}
+
+
+def test_compare_direct_accepts_logged_evidence_with_direct_labels():
+    gold = [dict(G[0], call_started_at="2026-11-09T14:00:00+05:30", sub_disposition="Further Discussion",
+                 next_call_at="2026-11-10T11:00:00+05:30")]
+    dl = {"disposition": "Follow-up Required", "sub_disposition": "Further Discussion", "lead_quality": "Medium", "next_call_at": "null"}
+    row = {"transcript_id": "A", "evidence": {**EV().model_dump(), "direct_labels": dl}, "direct_labels": dl}
+    assert compare_direct([row], gold)["disposition"]["rules"] == 1.0

@@ -106,7 +106,8 @@ def compare_direct(log_rows: list[dict], gold: list[dict]) -> dict:
         if not (g and r.get("evidence") and r.get("direct_labels")):
             continue
         n += 1
-        rules = label(Evidence.model_validate(r["evidence"]), to_ist(g["call_started_at"]))
+        ev = {k: v for k, v in r["evidence"].items() if k != "direct_labels"}
+        rules = label(Evidence.model_validate(ev), to_ist(g["call_started_at"]))
         direct = dict(r["direct_labels"])
         direct["next_call_at"] = None if direct["next_call_at"] in ("null", "", None) else direct["next_call_at"]
         for name, pred in (("rules", rules), ("direct", direct)):

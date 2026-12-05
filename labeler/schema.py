@@ -82,7 +82,7 @@ class DirectLabels(_M):
         "Incomplete Conversation",
     ]
     lead_quality: Literal["High", "Medium", "Low", "Not Qualified", "Not Assessable"]
-    next_call_at: str
+    next_call_at: str | None
 
 
 class EvidenceWithDirect(Evidence):

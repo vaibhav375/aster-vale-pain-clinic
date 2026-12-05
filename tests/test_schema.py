@@ -63,3 +63,9 @@ def test_parse_evidence_still_requires_direct_labels_when_direct():
 def test_parse_evidence_rejects_empty_object():
     with pytest.raises(ValueError):
         parse_evidence("{}", direct=False)
+
+
+def test_direct_labels_accept_json_null_next_call_at():
+    body = {**EV().model_dump(), "direct_labels": {"disposition": "Follow-up Required", "sub_disposition": "Further Discussion",
+                                                   "lead_quality": "Medium", "next_call_at": None}}
+    assert parse_evidence(json.dumps(body), direct=True).direct_labels.next_call_at is None
