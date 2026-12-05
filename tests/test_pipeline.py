@@ -118,3 +118,15 @@ def test_failed_call_still_counts_its_tokens(tmp_path):
 def test_reask_reason_is_logged(tmp_path):
     _, _, _, log = go(tmp_path, [("{bad", "stop"), OK, OK, OK])
     assert log[0]["attempts"] == 2 and "line 1" in log[0]["reask_error"] and log[1]["reask_error"] is None
+
+
+
+def test_default_mode_is_json_object(monkeypatch):
+    import inspect
+    import label_calls
+    from labeler.pipeline import run
+    seen = {}
+    monkeypatch.setattr(label_calls, "run", lambda *a, **kw: seen.update(kw) or {})
+    label_calls.main(["in.jsonl", "out.jsonl"])
+    assert seen["mode"] == "json_object"
+    assert inspect.signature(run).parameters["mode"].default == "json_object"

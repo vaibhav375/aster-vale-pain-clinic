@@ -21,7 +21,7 @@ def main(argv=None) -> int:
     ap.add_argument("--cache-dir", default=".cache/groq")
     ap.add_argument("--tpm", type=int, default=8000)
     ap.add_argument("--max-completion-tokens", type=int, default=1000)
-    ap.add_argument("--mode", choices=("strict", "json_object"), default="strict")
+    ap.add_argument("--mode", choices=("strict", "json_object"), default="json_object")
     a = ap.parse_args(argv)
     summary = run(a.input, a.output, model=a.model, direct=a.direct_labels,
                   ids=a.ids.split(",") if a.ids else None, limit=a.limit, cache_dir=a.cache_dir, tpm=a.tpm,
