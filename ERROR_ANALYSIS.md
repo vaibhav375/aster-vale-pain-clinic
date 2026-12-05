@@ -40,3 +40,19 @@ Rows 5–7 were fitted on the round-1 calls, so their before → after numbers a
 
 Weighted score: 55.67 / 70. Re-running the new rules (rows 5–7) on the same logged evidence gives 62.0 / 70, with no new API calls.
 Direct labels beat the rules only on lead quality, and only before rows 5–7; after them, the rules match or beat direct labels on every field.
+
+## Dev round 2 (20 fresh dev calls, prompt v4, gpt-oss-120b, reasoning effort low)
+
+Scores: disposition 0.80, sub_disposition 0.45, lead_quality 0.75, next_call_at 0.50, exact match 0.25, weighted 42.25 / 70.
+Most misses are extraction errors that cascade: three booked appointments read as unconfirmed (AVT-027, 037, 039), "I will see then" / "I need some time" / "I will let you know" not flagged as vague postponement (AVT-028, 032, 046), an acknowledged "call me on the 4th or 5th" marked unacknowledged with no date (AVT-029), and an extra `next_step_cite` key that failed validation twice (AVT-027 fell back; AVT-040 recovered on re-ask).
+The model's own reasoning on AVT-037 shows it skimming at low effort ("Return minimal JSON").
+
+Probe: the 6 worst calls re-run at reasoning effort medium got 18 of 24 fields right, against 6 of 24 at low.
+Cost: about 1,000 completion tokens per call at medium versus about 380 at low.
+
+| Setup | Counted tokens per 50 (prompt − cached + completion) |
+|---|---|
+| v4, low effort (round 2, 20 calls) | 166K (212K if the cache never hits) |
+| v4, medium effort (probe, 6 calls, cache mostly cold) | 245K |
+
+Groq does not count cached tokens toward rate limits (Groq rate-limit and prompt-caching docs), so "counted" is what the 200K daily limit sees.
