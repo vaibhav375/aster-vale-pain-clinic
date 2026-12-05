@@ -1,0 +1,15 @@
+from labeler.preprocess import Turn, estimate_tokens, parse_turns, render
+
+
+def test_parse_turns_joins_unlabelled_lines():
+    assert parse_turns("Agent: Hello.\nCustomer: Hi\ncontinued\nDoctor: Yes") == [Turn(1, "agent", "Hello."), Turn(2, "customer", "Hi continued"), Turn(3, "other", "Yes")]
+def test_render_collapses_repeated_filler():
+    t = parse_turns("Agent: Hello.\nAgent: Hello.\nAgent: Hello. Hello.\nCustomer: Hello.")
+    assert render(t) == "[1] A: Hello.\n[3] A: Hello. Hello.\n[4] C: Hello."
+def test_render_trims_middle_of_long_transcript():   # Review Focus 1
+    t = [Turn(i, "agent" if i % 2 else "customer", "word " * 30) for i in range(1, 401)]
+    out = render(t, max_tokens=3300)
+    assert estimate_tokens(out) <= 3300 and "turns omitted" in out
+    assert out.startswith("[1] ") and all(f"[{i}] " in out for i in range(361, 401))
+def test_empty_transcript():      assert parse_turns("") == [] and render([]) == ""
+def test_estimate_tokens():       assert estimate_tokens("x" * 35) == 10
