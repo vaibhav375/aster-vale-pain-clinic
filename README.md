@@ -1,0 +1,91 @@
+# Aster Vale Pain Clinic: call labelling (Task 1) and caller gender (Task 2)
+
+## Setup
+
+Python 3.12.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env    # then put your Groq key after GROQ_API_KEY=
+```
+
+The runner reads only the `GROQ_API_KEY` environment variable. `.env` is git-ignored and is not part of the submission.
+
+## Task 1: label calls
+
+```bash
+set -a; . ./.env; set +a
+.venv/bin/python label_calls.py data/input_50.jsonl predictions.jsonl
+```
+
+Input: JSONL with `transcript_id`, `call_started_at`, `timezone`, `transcript`. Output: one line per input, in input order, with exactly
+`transcript_id`, `disposition`, `sub_disposition`, `lead_quality`, `next_call_at`. A side log (`predictions.log.jsonl`) holds the
+evidence, token usage, re-asks and any fallback reason for every call, and a summary prints at the end.
+
+### How it works
+
+One Groq call per transcript extracts **evidence**, not labels: fixed-choice answers (was a slot confirmed, which blockers are still
+open, was a callback acknowledged, the time parts the speakers said) with short verbatim quotes and turn numbers.
+Python then applies the workbook rules: D6 outcome precedence, the allowed parent/child pairs, the tie-break orders, the lead-quality
+order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/Kolkata`. The model never computes a date.
+
+| File | What it does |
+|---|---|
+| `labeler/prompts/system.md`, `user.md` | The full prompt, with its few-shot examples and version string (v5) |
+| `labeler/preprocess.py` | Turn parsing, numbered `[n] A:/C:` lines, repeated-line removal, middle trim for very long calls |
+| `labeler/schema.py` | Evidence schema (Pydantic, unknown keys rejected); omitted keys mean none/false |
+| `labeler/llm.py` | Groq call, token throttle, retries, one re-ask, disk cache |
+| `labeler/rules.py`, `callback.py`, `when.py` | All label logic, deterministic and unit-tested |
+| `labeler/pipeline.py` | Runs the batch; never drops a record |
+
+### Settings
+
+- Model `openai/gpt-oss-120b` (checked against the key's model list at start; no silent switch).
+- `temperature=0`, `top_p=1`, `seed=42`, `reasoning_effort="medium"`, `max_completion_tokens=2500`, `response_format={"type": "json_object"}`.
+- Throttle: rolling 60-second window under 8,000 tokens/min (`--tpm`), counting the reserved completion tokens.
+- Retries: 429 waits `retry-after` up to 120 s, at most 3 times; a longer wait means the daily quota is spent. 5xx, timeouts and
+  connection errors retry after 2 s and 4 s. 413 and other 4xx fail at once. HTTP timeout 60 s; the SDK's own retries are off.
+- Parsing: invalid JSON, a schema violation or a cut-off answer gets one re-ask with the error. If that fails too, the record gets
+  the fallback `Follow-up Required / Travel Constraint / Medium / +3 days 11:00` (the most common labels) and the reason is logged.
+- Cache: `.cache/groq/`, keyed on model, prompt version, mode, reasoning effort and the record. Re-running the same command reuses
+  every finished call.
+
+### Runtime and the free-tier quota
+
+About 45–60 minutes for 50 calls on a free key, set by the 8K tokens/min limit. One run of 50 calls uses about 175K–210K tokens
+counted against the 200K tokens/day limit (Groq does not count cached prompt tokens). If the daily quota runs out mid-run, the
+remaining records get fallbacks, the runner says so, and re-running the same command later fills them in from where it stopped.
+`--reasoning-effort low` uses about 165K tokens but scored much worse on dev calls (see `ERROR_ANALYSIS.md`).
+
+Other flags: `--ids A,B` (subset), `--limit N`, `--model`, `--mode strict` (Groq strict JSON schema; about 1K more input tokens per call),
+`--cache-dir`, `--direct-labels` (dev only: also asks the model for the four labels, for comparison).
+
+### Checking a run
+
+```bash
+.venv/bin/python verify_run.py predictions.jsonl     # no API calls, no gold labels
+.venv/bin/python evaluate.py predictions.jsonl --ids all    # scores against data/labeled.jsonl
+```
+
+`verify_run.py` fails if the output format or IDs are wrong, or if any label is not reproduced by the rules from the logged
+evidence. It lists for review: fallbacks, quotes that are not in the transcript or not at their turn, a booking, main blocker or
+callback time with no quote, and callback times whose day or hour words are not near their quote.
+`evaluate.py` reports per-field accuracy, exact match, the weighted score out of 70 and simple baselines; `--ids dev|holdout`
+scores the fixed split in `data/split.json` (15 holdout calls were never used for tuning).
+
+Tests: `.venv/bin/python -m pytest -q`.
+
+## Task 2: caller gender (no transformer model)
+
+```bash
+.venv/bin/python caller_gender.py data/input_50.jsonl gender_predictions.jsonl
+```
+
+Rules over the transcript text: how the agent addresses the caller (sir/ma'am, Mr/Mrs, ji), the caller's self-references to kin,
+and the caller's stated name checked against a name list. Cues are weighted and capped, a call handed to another person is scored on
+the segment where the main caller speaks most, and weak or conflicting evidence returns `Unknown` instead of a guess.
+See `GENDER_REPORT.md` for method, accuracy against reviewed reference labels and limits.
+
+## Results
+
+See `ERROR_ANALYSIS.md` for per-field accuracy on all 50 calls, dev and holdout, failure patterns, every change made and token use.
