@@ -78,6 +78,15 @@ def resolve_when(w: When, start: datetime) -> datetime | None:
     elif w.day_ref != "none":
         d = {"today": today, "tomorrow": today + timedelta(1), "day_after": today + timedelta(2),
              "next_month": _add_months(today.replace(day=1), 1)}[w.day_ref]
+    elif 1 <= w.day_of_month <= 31:  # a stated date beats a weekday or "next week" said with it
+        if 1 <= w.month <= 12:
+            cands = (date(y, w.month, w.day_of_month) for y in (today.year, today.year + 1)
+                     if w.day_of_month <= calendar.monthrange(y, w.month)[1])
+        else:
+            months = (_add_months(today.replace(day=1), k) for k in range(13))
+            cands = (m.replace(day=w.day_of_month) for m in months
+                     if w.day_of_month <= calendar.monthrange(m.year, m.month)[1])
+        return _first_after(cands, hm, start)
     elif w.weekday != "none":
         wd = WEEKDAYS.index(w.weekday)
         if w.week_qualifier == "next":
@@ -91,15 +100,6 @@ def resolve_when(w: When, start: datetime) -> datetime | None:
         d = today + timedelta(7 - today.weekday())
     elif w.week_qualifier == "this":
         return None  # "this week" alone is vague
-    elif 1 <= w.day_of_month <= 31:
-        if 1 <= w.month <= 12:
-            cands = (date(y, w.month, w.day_of_month) for y in (today.year, today.year + 1)
-                     if w.day_of_month <= calendar.monthrange(y, w.month)[1])
-        else:
-            months = (_add_months(today.replace(day=1), k) for k in range(13))
-            cands = (m.replace(day=w.day_of_month) for m in months
-                     if w.day_of_month <= calendar.monthrange(m.year, m.month)[1])
-        return _first_after(cands, hm, start)
     elif clock:
         return _first_after((today, today + timedelta(1)), clock, start)
     else:

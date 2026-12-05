@@ -45,6 +45,9 @@ CASES = [
  ("2026-10-14T13:19:21+05:30", dict(day_ref="tomorrow", part_of_day="evening"), "2026-10-15T18:00:00+05:30"),  # 37 AVT-004
  ("2026-10-15T18:28:03+05:30", dict(day_of_month=26), "2026-10-26T11:00:00+05:30"),      # 38 AVT-017
  ("2026-11-09T08:30:00Z", dict(day_ref="tomorrow", hour=4), "2026-11-10T16:00:00+05:30"),  # 39 UTC input
+ ("2026-10-15T18:28:03+05:30", dict(weekday="mon", day_of_month=26, month=10), "2026-10-26T11:00:00+05:30"),  # 40 AVT-017 final run: the date beats a derived weekday
+ ("2026-10-15T18:28:03+05:30", dict(week_qualifier="next", day_of_month=26), "2026-10-26T11:00:00+05:30"),       # 41 "next week, on the 26th"
+ ("2026-10-16T12:49:09+05:30", dict(weekday="wed", day_of_month=21, month=10), "2026-10-21T11:00:00+05:30"),     # 42 AVT-049
 ]
 
 
