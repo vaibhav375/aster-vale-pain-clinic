@@ -31,9 +31,27 @@ def test_avt002_one_slip_male():  assert score_call(call("AVT-002"))["caller_gen
 def test_avt008_mixed():          assert score_call(call("AVT-008"))["mixed_call"] is True
 
 
-def test_name_gender_list_then_ending_rule():
+def test_name_table_then_letter_model():
     assert name_gender("Pooja") == ("F", 1.0) and name_gender("rahul") == ("M", 1.0)
-    assert name_gender("Zorabina") == ("F", 0.3) and name_gender("Xyzon") == (None, 0)
+    assert name_gender("Ravi") == ("M", 1.0)               # ends in -i; the old ending rule called it female
+    assert name_gender("Dev") == ("M", 0.5)                # 84% male in the table: a weaker cue
+    assert name_gender("Vishmita") == ("F", 0.3) and name_gender("Xyzon") == (None, 0)   # in neither: letter model
+
+
+def test_hand_list_covers_names_the_table_lacks_or_mixes():
+    assert name_gender("Zayan") == ("M", 1.0)    # absent from the rolls table
+    assert name_gender("Meera") == ("F", 1.0)    # 51% female in the table (parsing noise)
+
+
+@pytest.mark.parametrize("name", ["Tripathi", "Pillai", "Singh"])
+def test_mixed_names_in_the_table_give_no_cue(name):     # unisex first names and surnames are mixed in the rolls
+    assert name_gender(name) == (None, 0)
+
+
+def test_letter_model_on_held_out_names():
+    from gender.names import held_out_check
+    r = held_out_check()
+    assert r["covered"] > 0.35 and r["accuracy"] > 0.95 and r["ambiguous_flagged"] < 0.15
 
 
 def test_ms_degree_is_not_an_address():

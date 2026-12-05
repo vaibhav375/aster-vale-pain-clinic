@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-from gender.names import FEMALE, MALE
+from gender.names import lookup
 from labeler.preprocess import Turn
 
 
@@ -42,7 +42,7 @@ STOP = {"Speaking", "Calling", "From", "Fine", "Okay", "Sure", "Not", "Here", "T
         "Telling", "Asking", "Saying", "Coming", "Talking", "Looking", "Interested", "Busy", "Out", "Sorry"}
 
 
-# Common surnames that end like female first names; the ending rule must not read them ("Dev Mehta ji").
+# Common surnames: never read as a first name ("Mehta ji"), even if the rolls or the letter model lean one way.
 SURNAMES = {"mehta", "sharma", "gupta", "verma", "mishra", "joshi", "tiwari", "sinha", "batra", "chopra", "malhotra",
             "arora", "khanna", "bhatia", "saxena", "trivedi", "dwivedi", "chaturvedi", "pandya", "shukla", "kohli",
             "sethi", "bajaj", "dutta", "bhalla", "chawla", "ahuja", "garcha", "mukherjee", "banerjee", "chatterjee",
@@ -51,15 +51,9 @@ SURNAMES = {"mehta", "sharma", "gupta", "verma", "mishra", "joshi", "tiwari", "s
 
 def name_gender(name: str) -> tuple[str | None, float]:
     n = name.lower().split()[0] if name.split() else ""  # a full name is judged by its first name
-    if n in SURNAMES:
+    if n in SURNAMES or not (n.isascii() and n.isalpha() and len(n) >= 3):
         return None, 0
-    if n in FEMALE:
-        return "F", 1.0
-    if n in MALE:
-        return "M", 1.0
-    if re.search(r"(a|i|ee|ita|ika|ya)$", n):
-        return "F", 0.3  # shortcut: weak Indian-name ending rule; a proper name list would replace it
-    return None, 0
+    return lookup(n)
 
 
 def address_cues(turns: list[Turn]) -> list[Cue]:

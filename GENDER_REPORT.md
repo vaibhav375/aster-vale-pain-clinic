@@ -9,18 +9,45 @@ and the cue lines that produced it, so every answer can be checked against the t
 
 ## Method
 
-Plain Python rules over the transcript text (`gender/cues.py`, `gender/score.py`); no model of any kind.
+Plain Python rules over the transcript text (`gender/cues.py`, `gender/score.py`), plus a name table and a small
+letter-pattern Naive Bayes model for names (`gender/names.py`). No transformer and no third-party library.
 
 | Cue | What it reads | Weight (capped per call) |
 |---|---|---|
 | Agent address | Agent turns only: sir vs ma'am/madam, Mr vs Mrs/Ms before a capitalised name. Third-person uses ("the madam will tell you") are skipped. | 2.0 with 3+ cues, 1.0 with fewer, scaled by the share of one form |
 | Kin self-reference | The caller says "my husband", "my wife", "I am her son" and similar | 3.0 |
-| Caller's name | Self-introduction, the reply to "your good name?", or the agent's "Mr X" / "X ji", checked against a name list; a full name is judged by its first name; common surnames (Mehta, Sharma, Gupta…) give no cue | 2.5 for a listed name, 0.75 for the weak "-a/-i/-ee" ending rule |
+| Caller's name | Self-introduction, the reply to "your good name?", or the agent's "Mr X" / "X ji", looked up as described below; a full name is judged by its first name; common surnames (Mehta, Sharma, Gupta…) give no cue | 2.5 for a clear name, 1.25 for a mostly one-sided name, 0.75 for a letter-model guess |
 
 The signed sum (female positive) gives the label: |score| ≥ 3.0 high, ≥ 1.5 medium, ≥ 0.75 low, otherwise **Unknown**.
 A call handed from one person to another ("you can talk to my husband", "giving the phone to…", or the agent's address
 flipping for at least two cues) is split into segments. Only the segment where the main caller speaks most is scored, and
 the call is marked `mixed_call`.
+
+**Name data and letter model.** The name cue looks a first name up in this order:
+
+1. **Electoral-roll table** (`gender/data/in_first_names.csv`): 23,844 Indian first names with female and male record
+   counts, summed from `in_rolls_state_year_fn_naampy.csv.gz` (Laohaprapanon and Sood, Harvard Dataverse,
+   doi:10.7910/DVN/WZGJBM, CC0 1.0; rebuilt by `gender/build_names.py`). A name at least 95% one way is a full cue,
+   80–95% a half cue. Mixed names give no cue, which also silences most surnames without a list: Sharma is 31% female in
+   the rolls, Tripathi 37%, Mehta 47%.
+2. **Hand list** (`gender/hand_names.py`, 285 common names) for names the table lacks or is mixed on. The rolls have parsing
+   noise that pulls some clear names toward 50/50 (Meera 51% female, Raghav 69% female) and thin coverage of some Muslim
+   names (Zayan, Rayan are absent). None of the 285 hand-list names is confidently contradicted by the table.
+3. **Letter model** for names in neither: Naive Bayes over 2- to 4-letter pieces of the name, trained on the clearly
+   female (≥ 80%) and clearly male (≤ 20%) table names, with its log-odds divided by 8 (fitted on a validation split;
+   log loss 1.37 untempered, 0.44 tempered). It speaks only when at least 85% sure, and then as a weak cue.
+
+On 4,920 table names held out from training (a hash split; `held_out_check()` in `gender/names.py`, also a test), the
+letter model answers 48% of the clearly gendered names and gets 98.7% of those right; it answers only 8.7% of the
+mixed names. The old "-a/-i/-ee means female" rule it replaces was right on 77.5% and called Ravi, Aditya and Krishna female.
+
+The dataset's authors ask that it be used for aggregate research, not to classify individuals. Here the name is a
+supporting cue under the agent's own sir/ma'am, and every answer lists its evidence; the task still classifies
+individual callers, so this is noted rather than resolved.
+
+**Verbs and other language cues.** Hindi verbs mark the speaker's gender ("aa raha hoon" vs "aa rahi hoon") and would be
+the best self-produced cue, but none of the 50 transcripts contains them: they are in English, whose verbs carry no gender.
+No other gendered phrasing (didi, bhaiya, beta) appears either.
 
 **Why abstain instead of guessing.** Speech style alone does not carry gender here. A word-statistics classifier
 (TF-IDF with Naive Bayes or logistic regression), tested on the 43 calls with a clear agent cue after removing the cue
@@ -45,8 +72,8 @@ so agreement with it measures consistency more than independent accuracy.
 |---|---|
 | Agreement with the reference | 50 / 50 (35 Male, 15 Female) |
 | Coverage | 50 labelled, 0 Unknown |
-| High confidence | 22 / 22 correct |
-| Medium confidence | 25 / 25 correct |
+| High confidence | 24 / 24 correct |
+| Medium confidence | 23 / 23 correct |
 | Low confidence | 3 / 3 correct (AVT-019, 042, 048: one or two "sir" only; all confirmed in review) |
 | Mixed calls | 1 found (AVT-008), matching the review |
 
@@ -56,7 +83,7 @@ Cue agreement (each cue type's majority on the whole call, before segmenting):
 |---|---|---|
 | Agent address | 49 | 48 (the miss is AVT-008, split evenly before segmenting) |
 | Kin self-reference | 11 | 10 (the miss is AVT-008: "I am Renu's husband speaking" from the man who opened the call) |
-| Caller's name | 18 | 18 |
+| Caller's name | 19 | 19 |
 
 22 calls have two or more cue types. They agree in 21; the one conflict is AVT-008, the mixed call, which segmenting resolves.
 
@@ -68,12 +95,20 @@ Cue agreement (each cue type's majority on the whole call, before segmenting):
   surname's "-a" ending. The address cues outweighed it, so the label was right, but common surnames such as Sharma, Gupta
   or Verma would mislead the cue on unseen calls. Full names are now judged by the first name, and a list of common
   surnames gives no cue. Only AVT-041's score changed (−3.75 → −4.5).
+- **Name list replaced by data plus a letter model** (described under Method). Every label stayed the same and all 50
+  still agree with the reference. Five scores moved: AVT-044 and AVT-050 rose from medium to high (Naren is now a known
+  name), AVT-025 gained the agent's "Roshni ji", AVT-041 dropped (Dev is 84% male in the rolls, a half cue), and AVT-001
+  lost its weak name cue (the letter model is 84.6% sure Farina is female, under its 85% bar; ma'am ×26 still decides it).
+  The 85% bar was not lowered for that one call.
 
 ## Limits
 
-- **The name list was written knowing these 50 calls' caller names.** 7 of the 10 names the callers give (Mala, Meera, Nandita,
-  Pranav, Sameer, Rayan, Zayan) are in it. They are common names, but name-cue coverage on these calls is optimistic;
-  unseen names fall back to the weak ending rule or to no cue.
+- **The hand list was written knowing these 50 calls' caller names.** 7 of the 10 names the callers give are in it. Three of
+  them (Nandita, Pranav, Sameer) are now decided by the electoral-roll table; four (Mala and Meera, which the table has as
+  mixed, and Rayan and Zayan, which it lacks) still rest on the hand list. Name-cue coverage on these calls is therefore
+  somewhat optimistic; unseen names go to the table, then the letter model, or give no cue.
+- **The table is noisy and regional.** Electoral-roll parsing errors push some names toward 50/50, and coverage differs by
+  state and community. Noise mostly makes a name give no cue rather than a wrong one.
 - **Agent address is the workhorse** (49 of 50 calls). Calls where the agent never uses sir/ma'am, a title or a name
   will mostly come back Unknown, by design.
 - **Speaker labels may be wrong** in the transcripts; a mislabelled agent line can add a wrong address cue.

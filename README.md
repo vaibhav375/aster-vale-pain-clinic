@@ -86,7 +86,8 @@ Tests: `.venv/bin/python -m pytest -q`.
 ```
 
 Rules over the transcript text: how the agent addresses the caller (sir/ma'am, Mr/Mrs, ji), the caller's self-references to kin,
-and the caller's stated name checked against a name list. Cues are weighted and capped, a call handed to another person is scored on
+and the caller's stated name, looked up in a 23,844-name Indian electoral-roll table (CC0), then a hand list, then a small
+letter-pattern Naive Bayes model for unseen names. Cues are weighted and capped, a call handed to another person is scored on
 the segment where the main caller speaks most, and weak or conflicting evidence returns `Unknown` instead of a guess.
 See `GENDER_REPORT.md` for method, accuracy against reviewed reference labels and limits.
 
