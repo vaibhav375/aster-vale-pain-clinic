@@ -71,7 +71,7 @@ def test_user_message_has_header_and_numbered_turns():
 
 
 def test_system_prompt_size():
-    assert estimate_tokens(load_prompt()[0]) <= 1400
+    assert estimate_tokens(load_prompt()[0]) <= 1700  # carries the JSON output spec in json_object mode
 
 
 def test_direct_flag_logs_direct_labels(tmp_path):
@@ -87,3 +87,23 @@ def test_cache_hits_skip_api_on_rerun(tmp_path):
     go(tmp_path, [OK] * 3)
     client, summary, _, log = go(tmp_path, [])
     assert len(client.calls) == 0 and summary["cache_hits"] == 3 and all(r["cached"] for r in log)
+
+
+def test_json_object_direct_run_asks_for_direct_labels(tmp_path):
+    dl = DirectLabels(disposition="Follow-up Required", sub_disposition="Further Discussion", lead_quality="Medium",
+                      next_call_at="null")
+    body = EvidenceWithDirect(**EV().model_dump(), direct_labels=dl).model_dump_json()
+    client, _, _, log = go(tmp_path, [(body, "stop")] * 3, direct=True, mode="json_object")
+    assert '"direct_labels"' in client.calls[0]["messages"][0]["content"]
+    assert client.calls[0]["response_format"] == {"type": "json_object"} and log[0]["direct_labels"]
+
+
+def test_plain_run_has_no_direct_spec(tmp_path):
+    client, _, _, _ = go(tmp_path, [OK] * 3, mode="json_object")
+    assert '"direct_labels"' not in client.calls[0]["messages"][0]["content"]
+
+
+def test_mode_change_does_not_reuse_cache(tmp_path):
+    go(tmp_path, [OK] * 3, mode="strict")
+    client, _, _, _ = go(tmp_path, [OK] * 3, mode="json_object")
+    assert len(client.calls) == 3

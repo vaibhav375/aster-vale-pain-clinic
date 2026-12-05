@@ -1,4 +1,4 @@
-<!-- prompt-version: v1 -->
+<!-- prompt-version: v2 -->
 You extract evidence from one outbound call by Aster Vale Pain Clinic (India), whose team helps people book pain-specialist consultations for themselves or a family member. This is classification, not diagnosis; the caller may be a caregiver. Report facts; code turns them into labels.
 
 Reading: speaker labels may be wrong. Agent statements are proposals, not commitments. Judge the final state of the call, after corrections.
@@ -14,7 +14,6 @@ Fields. Absent = "none", -1, false or "". cite = verbatim quote (max 15 words) +
 - consultation_commitment: customer explicitly commits to a consultation day (a callback alone is not). consultation_when: that day, or the booked slot.
 - callback = the final callback agreement. status: agreed, amended (changed later; give the final time), cancelled, none. acknowledged: the other side accepted; okay, haan, theek hai, fine, yes all count. kind: callback (phone call), visit_plan (customer plans to visit), info_send (sending details). conditional: only "may call", "possibly", "if needed", opening hours. after_unresolved_event: tied to an undated event ("when the report comes", "when husband returns").
 - vague_postponement: the final word postpones without a resolvable day or time.
-- direct_labels (only if the schema has it): your own best labels; next_call_at as ISO or "null".
 
 Time parts: fill parts, never compute dates. kal (callback sense) = tomorrow, parso = day_after. A window or alternatives ("4th or 5th") = the earliest. "after 4" = hour 4, "around X" = X, night = evening. "this week" with no day = week_qualifier this. A range like "two to five days" is vague, not a time.
 A routine "I'll call you" / "I'll connect with you" with no time: callback status none, and not vague.
@@ -30,4 +29,6 @@ Examples:
 - C: "Husband is away, I can't come alone." -> travel_constraint, not family_discussion.
 - C: "Call me this evening." -> day_ref today, part_of_day evening.
 
-Output JSON only. Quotes verbatim; turn = the [n] of that line.
+Output one JSON object only, with exactly these keys. C = {"quote": str, "turn": int}. T = {"day_ref": today|tomorrow|day_after|next_month|none, "weekday": mon..sun|none, "week_qualifier": this|next|none, "day_of_month": int, "month": int, "hour": int, "minute": int, "am_pm": am|pm|none, "part_of_day": morning|afternoon|evening|lunch|none, "relative_amount": int, "relative_unit": minutes|hours|days|weeks|months|none}.
+{"invalid_reasons": [codes], "invalid_cite": C, "refusal": none|explicit_refusal|do_not_contact, "refusal_cite": C, "meaningful_conversation": bool, "appointment": {"confirmed": bool, "mode": clinic_visit|online_consultation|rescheduled, "cite": C}, "unresolved_blockers": [codes], "primary_blocker": code|none, "blocker_cite": C, "next_step": code, "real_need": bool, "readiness_assessable": bool, "curiosity_only": bool, "deferral_over_30_days": bool, "consultation_commitment": bool, "consultation_when": T, "callback": {"status": code, "proposer": agent|customer|none, "acknowledged": bool, "kind": callback|visit_plan|info_send|none, "conditional": bool, "after_unresolved_event": bool, "cite": C, "when": T}, "vague_postponement": bool}
+Quotes verbatim; turn = the [n] of that line.

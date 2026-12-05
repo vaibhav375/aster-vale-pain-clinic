@@ -20,6 +20,10 @@ PRICES = {"openai/gpt-oss-120b": (0.33, 0.17, 0.71), "openai/gpt-oss-20b": (0.17
 PROMPTS = Path(__file__).parent / "prompts"
 VERSION_RE = re.compile(r"^<!--\s*prompt-version:\s*(v[\w.]+)\s*-->\s*$")
 CITES = ("invalid_cite", "refusal_cite", "blocker_cite", "appointment.cite", "callback.cite")
+DIRECT_SPEC = ('\nDev comparison: also add key "direct_labels": {"disposition": str, "sub_disposition": str, '
+               '"lead_quality": str, "next_call_at": ISO +05:30 time or "null"}, your own best labels using the '
+               'workbook names (Appointment Scheduled / Follow-up Required / Not Interested / Invalid Lead / '
+               'Unable to Assess; High / Medium / Low / Not Qualified / Not Assessable).')
 
 
 def load_prompt() -> tuple[str, str, str]:
@@ -82,7 +86,7 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
         res = call_evidence(ctx.client, model=ctx.model, messages=build_messages(rec, ctx.system, ctx.user_tmpl),
                             direct=ctx.direct, mode=ctx.mode, max_completion_tokens=ctx.max_completion_tokens,
                             throttle=ctx.throttle, cache_dir=Path(ctx.cache_dir),
-                            cache_key=cache_key(ctx.model, ctx.prompt_version, ctx.direct, rec))
+                            cache_key=cache_key(ctx.model, f"{ctx.prompt_version}/{ctx.mode}", ctx.direct, rec))
         row.update(evidence=res.evidence, usage=res.usage, attempts=res.attempts, cached=res.cached)
         ev = parse_evidence(json.dumps(res.evidence), ctx.direct)
         if ctx.direct:
@@ -112,6 +116,8 @@ def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=Fal
         client = make_client()
         check_model_available(client, model)
     system, user_tmpl, version = load_prompt()
+    if direct and mode == "json_object":
+        system += DIRECT_SPEC  # strict mode carries it in the schema
     ctx = RunContext(client, model, direct, mode, TokenThrottle(tpm), cache_dir, max_completion_tokens,
                      system, user_tmpl, version)
     outs, rows = [], []
