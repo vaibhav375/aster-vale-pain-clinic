@@ -125,6 +125,16 @@ NEUTRAL = {
 }
 
 
+def _unwrap_turns(node):
+    """A cite's turn sent as [n] or [] (quote evidence only, never a label input) becomes n or -1."""
+    if isinstance(node, dict):
+        if isinstance(node.get("turn"), list) and "quote" in node:
+            t = node["turn"]
+            node = {**node, "turn": t[0] if t and isinstance(t[0], int) else -1}
+        return {k: _unwrap_turns(v) for k, v in node.items()}
+    return node
+
+
 def _fill(value, neutral):
     if value is None:
         return copy.deepcopy(neutral)
@@ -143,7 +153,7 @@ def parse_evidence(text: str, direct: bool) -> Evidence | EvidenceWithDirect:
         if isinstance(data, dict):
             # Invented quote keys carry no label evidence; any other unknown key still fails validation.
             data = {k: v for k, v in data.items() if k in NEUTRAL or k == "direct_labels" or not k.endswith("_cite")}
-            data = _fill(data, NEUTRAL)
+            data = _fill(_unwrap_turns(data), NEUTRAL)
         return model.model_validate(data)
     except (json.JSONDecodeError, ValidationError) as e:
         raise ValueError(str(e)) from None

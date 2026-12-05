@@ -56,3 +56,14 @@ Cost: about 1,000 completion tokens per call at medium versus about 380 at low.
 | v4, medium effort (probe, 6 calls, cache mostly cold) | 245K |
 
 Groq does not count cached tokens toward rate limits (Groq rate-limit and prompt-caching docs), so "counted" is what the 200K daily limit sees.
+
+## Prompt v5 at medium effort (the submitted setup)
+
+| # | Change | Reason | Before → after |
+|---|---|---|---|
+| 9 | Reasoning effort medium by default, `max_completion_tokens` 2500 | Low effort skimmed: missed bookings, vague postponements and acknowledgements (round 2) | 6 worst round-2 calls: 6/24 → 18/24 fields (v4) |
+| 10 | Prompt v5: 16% shorter; a booked slot the customer accepts counts even with "I'll update you"; "I'll see / let me think / I'll let you know / need some time" are vague; invalid and refusal cites dropped | Pay back part of the medium-effort cost; fix the round-2 reading errors | 4,512 vs 5,390 characters |
+| 11 | Parser drops invented `*_cite` keys and unwraps a cite turn sent as `[n]` | Both caused re-asks or a fallback (AVT-027, 040, 028) | each re-ask costs ~4K tokens |
+
+Probe on 6 dev calls (3 that low effort got wrong, 3 it got right): 24/24 fields. Counted tokens ≈ 175K per 50 without re-asks, 211K with the one re-ask it had (now fixed by row 11).
+That leaves little margin under the 200K daily limit: a long transcript or a cold prompt cache can push a full run over. The runner then writes fallbacks for the rest and says to re-run; finished calls come from the disk cache, so the re-run only pays for the missing ones.

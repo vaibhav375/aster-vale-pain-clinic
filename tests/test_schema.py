@@ -79,3 +79,9 @@ def test_stray_cite_keys_are_dropped_not_fatal():   # AVT-027/040 round 2: an in
 def test_other_unknown_keys_still_fail():
     with pytest.raises(ValueError):
         parse_evidence('{"next_step": "further_discussion", "appointment_confirmed": true}', direct=False)
+
+
+def test_cite_turn_given_as_list_is_unwrapped():   # AVT-028 v5 probe: "turn": [65] cost a re-ask
+    ev = parse_evidence('{"next_step": "further_discussion", "blocker_cite": {"quote": "x", "turn": [65]},'
+                        ' "callback": {"cite": {"quote": "y", "turn": []}}}', direct=False)
+    assert ev.blocker_cite.turn == 65 and ev.callback.cite.turn == -1
