@@ -20,6 +20,8 @@ def test_visit_plan_is_not_callback():  # AVT-050
 def test_conditional_ignored():   assert next_call_at(FU, EV(callback=CB(conditional=True, when=W(day_ref="tomorrow"), **ok)), START) == "2026-11-10T11:00:00+05:30"
 def test_cancelled_is_vague():    assert next_call_at(FU, EV(callback=CB(status="cancelled", acknowledged=True, kind="callback", when=W(day_ref="tomorrow"))), START) == "2026-11-12T11:00:00+05:30"
 def test_after_event_is_vague():  assert next_call_at(FU, EV(callback=CB(after_unresolved_event=True, when=W(week_qualifier="next"), **ok)), START) == "2026-11-12T11:00:00+05:30"
+def test_after_event_with_explicit_date_is_specific():   # AVT-023: "I'll contact you again on the 22nd" / "Okay"
+    assert next_call_at(FU, EV(callback=CB(after_unresolved_event=True, when=W(day_of_month=22), **ok)), START) == "2026-11-22T11:00:00+05:30"
 def test_this_week_is_vague():    assert next_call_at(FU, EV(callback=CB(when=W(week_qualifier="this"), **ok)), START) == "2026-11-12T11:00:00+05:30"
 def test_past_time_not_repaired():assert next_call_at(FU, EV(callback=CB(when=W(day_ref="today", hour=10), **ok)), START) == "2026-11-10T11:00:00+05:30"
 def test_f12_confirmation_call_with_appointment():

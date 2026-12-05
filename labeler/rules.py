@@ -63,7 +63,8 @@ def sub_disposition(disp: str, ev: Evidence, start: datetime) -> str:
 def lead_quality(disp: str, ev: Evidence, start: datetime) -> str:
     if disp == "Invalid Lead":
         return "Not Qualified"
-    if disp == "Unable to Assess" or not ev.readiness_assessable:
+    # An established need answers "need cannot be established"; the model over-flags readiness otherwise (dev round 1).
+    if disp == "Unable to Assess" or (not ev.readiness_assessable and not ev.real_need):
         return "Not Assessable"
     if (disp == "Not Interested" or ev.curiosity_only
             or (ev.deferral_over_30_days and disp != "Appointment Scheduled")):
@@ -72,7 +73,8 @@ def lead_quality(disp: str, ev: Evidence, start: datetime) -> str:
     day0 = datetime.combine(start.astimezone(IST).date(), time(0), tzinfo=IST)
     when = resolve_when(ev.consultation_when, day0)
     if (ev.real_need and (disp == "Appointment Scheduled" or ev.consultation_commitment)
-            and when is not None and 0 <= day_offset(when, start) <= 6 and not ev.unresolved_blockers):
+            and when is not None and 0 <= day_offset(when, start) <= 6
+            and (disp == "Appointment Scheduled" or not ev.unresolved_blockers)):  # a booking settles earlier objections
         return "High"
     return "Medium"
 

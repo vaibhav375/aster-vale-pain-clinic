@@ -11,11 +11,17 @@ def _committed(cb) -> bool:
     return cb.status in ("agreed", "amended") and cb.acknowledged
 
 
+def _event_open(cb) -> bool:
+    """F10/F12: an undated event makes the time vague, unless an explicit day was agreed anyway ("on the 22nd")."""
+    w = cb.when
+    return cb.after_unresolved_event and w.day_of_month < 1 and w.day_ref == "none" and w.relative_unit == "none"
+
+
 def valid_callback_time(ev: Evidence, start: datetime) -> datetime | None:
     cb = ev.callback
     if not (_committed(cb) and cb.kind == "callback"):
         return None
-    if cb.conditional or cb.after_unresolved_event or is_this_week_only(cb.when):
+    if cb.conditional or _event_open(cb) or is_this_week_only(cb.when):
         return None
     return resolve_when(cb.when, start)
 
@@ -35,5 +41,5 @@ def next_call_at(disposition: str, ev: Evidence, start: datetime) -> str | None:
         return None
     cb = ev.callback
     vague = (ev.vague_postponement or cb.status == "cancelled"
-             or (_committed(cb) and (cb.after_unresolved_event or is_this_week_only(cb.when))))
+             or (_committed(cb) and (_event_open(cb) or is_this_week_only(cb.when))))
     return _days_at_11(start, 3 if vague else 1)
