@@ -1,0 +1,89 @@
+import json
+
+import groq
+
+from labeler import pipeline
+from labeler.io import OUTPUT_FIELDS, write_jsonl
+from labeler.pipeline import build_messages, load_prompt, run
+from labeler.preprocess import estimate_tokens
+from labeler.rules import validate_output
+from labeler.schema import Cite, DirectLabels, EvidenceWithDirect
+from tests.factories import EV
+from tests.test_llm import FakeClient, http_error
+
+RECS = [{"transcript_id": f"T{i}", "call_started_at": "2026-11-09T14:00:00+05:30", "timezone": "Asia/Kolkata",
+         "transcript": f"Agent: Hello, this is Aster Vale.\nCustomer: I have knee pain {i}."} for i in range(1, 4)]
+OK = (EV().model_dump_json(), "stop")
+
+
+def go(tmp_path, script, **kw):
+    write_jsonl(str(tmp_path / "in.jsonl"), RECS)
+    client = FakeClient(script)
+    summary = run(str(tmp_path / "in.jsonl"), str(tmp_path / "out.jsonl"), client=client,
+                  cache_dir=str(tmp_path / "cache"), tpm=10**9, **kw)
+    out = [json.loads(l) for l in open(tmp_path / "out.jsonl")]
+    log = [json.loads(l) for l in open(tmp_path / "out.log.jsonl")]
+    return client, summary, out, log
+
+
+def test_run_writes_exact_keys_in_order(tmp_path):
+    _, summary, out, _ = go(tmp_path, [OK] * 3)
+    assert [r["transcript_id"] for r in out] == ["T1", "T2", "T3"]
+    for r in out:
+        assert tuple(r) == OUTPUT_FIELDS
+        validate_output(r)
+    assert summary["records"] == 3 and summary["api_calls"] == 3
+
+
+def test_daily_quota_mid_run_writes_all_records(tmp_path):
+    client, summary, out, log = go(tmp_path, [OK, http_error(groq.RateLimitError, 429, "3600")])
+    assert len(out) == 3 and len(client.calls) == 2
+    assert [r["fallback_reason"] for r in log] == [None, "daily_quota", "daily_quota"]
+    assert summary["fallbacks"] == {"daily_quota": 2}
+
+
+def test_bad_cites_are_logged_not_fatal(tmp_path):
+    bad = EV(refusal_cite=Cite(quote="never said this", turn=999)).model_dump_json()
+    _, _, out, log = go(tmp_path, [(bad, "stop")] + [OK] * 2)
+    validate_output(out[0])
+    assert log[0]["unverified_cites"] == ["refusal_cite"] and log[1]["unverified_cites"] == []
+
+
+def test_unexpected_error_becomes_fallback(tmp_path, monkeypatch):
+    real, n = pipeline.label, {"i": 0}
+
+    def flaky(ev, start):
+        n["i"] += 1
+        if n["i"] == 2:
+            raise RuntimeError("boom")
+        return real(ev, start)
+
+    monkeypatch.setattr(pipeline, "label", flaky)
+    _, _, out, log = go(tmp_path, [OK] * 3)
+    assert log[1]["fallback_reason"].startswith("error:") and log[0]["fallback_reason"] is None
+    assert out[1]["sub_disposition"] == "Travel Constraint" and out[1]["next_call_at"] == "2026-11-12T11:00:00+05:30"
+
+
+def test_user_message_has_header_and_numbered_turns():
+    sys_, tmpl, ver = load_prompt()
+    m = build_messages(RECS[0], sys_, tmpl)
+    assert "2026-11-09T14:00:00+05:30 (Monday)" in m[1]["content"] and "[1] A:" in m[1]["content"] and ver.startswith("v")
+
+
+def test_system_prompt_size():
+    assert estimate_tokens(load_prompt()[0]) <= 1400
+
+
+def test_direct_flag_logs_direct_labels(tmp_path):
+    dl = DirectLabels(disposition="Follow-up Required", sub_disposition="Further Discussion", lead_quality="Medium",
+                      next_call_at="null")
+    body = EvidenceWithDirect(**EV().model_dump(), direct_labels=dl).model_dump_json()
+    _, _, out, log = go(tmp_path, [(body, "stop")] * 3, direct=True)
+    assert log[0]["direct_labels"]["sub_disposition"] == "Further Discussion"
+    validate_output(out[0])
+
+
+def test_cache_hits_skip_api_on_rerun(tmp_path):
+    go(tmp_path, [OK] * 3)
+    client, summary, _, log = go(tmp_path, [])
+    assert len(client.calls) == 0 and summary["cache_hits"] == 3 and all(r["cached"] for r in log)

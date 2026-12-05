@@ -1,0 +1,34 @@
+"""Label call transcripts with Groq.
+
+  set -a; . ./.env; set +a
+  .venv/bin/python label_calls.py data/input_50.jsonl predictions.jsonl
+"""
+import argparse
+import json
+import sys
+
+from labeler.pipeline import DEFAULT_MODEL, run
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("input")
+    ap.add_argument("output")
+    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--direct-labels", action="store_true", help="also ask for direct labels (dev comparison only)")
+    ap.add_argument("--ids", help="comma-separated transcript IDs")
+    ap.add_argument("--limit", type=int)
+    ap.add_argument("--cache-dir", default=".cache/groq")
+    ap.add_argument("--tpm", type=int, default=8000)
+    ap.add_argument("--max-completion-tokens", type=int, default=1000)
+    ap.add_argument("--mode", choices=("strict", "json_object"), default="strict")
+    a = ap.parse_args(argv)
+    summary = run(a.input, a.output, model=a.model, direct=a.direct_labels,
+                  ids=a.ids.split(",") if a.ids else None, limit=a.limit, cache_dir=a.cache_dir, tpm=a.tpm,
+                  max_completion_tokens=a.max_completion_tokens, mode=a.mode)
+    print(json.dumps(summary, indent=1))
+    return 0  # the output always holds every input ID, fallbacks included
+
+
+if __name__ == "__main__":
+    sys.exit(main())
