@@ -1,4 +1,4 @@
-# Error analysis (draft)
+# Error analysis
 
 ## Token budget on a free Groq key
 
@@ -64,6 +64,50 @@ Groq does not count cached tokens toward rate limits (Groq rate-limit and prompt
 | 9 | Reasoning effort medium by default, `max_completion_tokens` 2500 | Low effort skimmed: missed bookings, vague postponements and acknowledgements (round 2) | 6 worst round-2 calls: 6/24 → 18/24 fields (v4) |
 | 10 | Prompt v5: 16% shorter; a booked slot the customer accepts counts even with "I'll update you"; "I'll see / let me think / I'll let you know / need some time" are vague; invalid and refusal cites dropped | Pay back part of the medium-effort cost; fix the round-2 reading errors | 4,512 vs 5,390 characters |
 | 11 | Parser drops invented `*_cite` keys and unwraps a cite turn sent as `[n]` | Both caused re-asks or a fallback (AVT-027, 040, 028) | each re-ask costs ~4K tokens |
+| 12 | Code-review fixes: trim a few very long turns, read a BOM, naive timestamps as IST, tolerate enum spelling drift, re-ask on Groq's JSON-validation 400, a valid callback time always gives Specific Callback, a vague deferral gets +3 days | Independent review of the frozen code; each fixed test-first | rules replay on all logged dev evidence unchanged |
+| 13 | A stated day of the month beats a weekday or "next week" given with it | Found after the final run by `verify_run.py` (no gold): AVT-017 "call you on the 26th" came out as Monday the 19th because the model also gave the 26th's weekday | next_call_at 0.76 → 0.78 on all 50; rules only, re-applied from the cache with no API calls |
 
 Probe on 6 dev calls (3 that low effort got wrong, 3 it got right): 24/24 fields. Counted tokens ≈ 175K per 50 without re-asks, 211K with the one re-ask it had (now fixed by row 11).
 That leaves little margin under the 200K daily limit: a long transcript or a cold prompt cache can push a full run over. The runner then writes fallbacks for the rest and says to re-run; finished calls come from the disk cache, so the re-run only pays for the missing ones.
+
+## Final run (all 50 calls, the submitted `predictions.jsonl`)
+
+Setup: prompt v5, gpt-oss-120b, `json_object`, reasoning effort medium, temperature 0, seed 42. Started on a free key
+(8 calls before the daily quota ran out) and finished on a paid Developer-tier key with `--tpm 200000`; the TPM setting only
+paces requests. 0 fallbacks. The paid part took 90 s for 36 API calls and cost about $0.06; projected counted tokens per 50
+calls: 181K, inside the 175K–211K estimate above.
+
+| Split | Disposition | Sub-disposition | Lead quality | Next call at | Exact match | Weighted /70 |
+|---|---|---|---|---|---|---|
+| All 50 | 0.94 | 0.66 | 0.92 | 0.78 | 0.58 | **56.7** |
+| Dev (35) | 0.943 | 0.686 | 0.943 | 0.829 | 0.629 | 58.57 |
+| Holdout (15, never used for tuning) | 0.933 | 0.600 | 0.867 | 0.667 | 0.467 | 52.33 |
+| Baseline: always the majority label | 0.72 | 0.28 | 0.66 | – | – | – |
+
+Weights: disposition 15, sub-disposition 20, lead quality 15, next call at 20.
+
+**Verification without gold** (`verify_run.py runs/final.jsonl`): 0 format errors, 0 rules-replay mismatches, 0 fallbacks.
+4 records were flagged and read by hand: AVT-014 and AVT-049 are correct (the checker's date-word match was too strict),
+AVT-030's blocker quote merges two real customer lines into one paraphrase (the cataract follow-up is in the transcript),
+and AVT-017 was the date bug fixed as row 13. No invented facts were found.
+
+### Where it still goes wrong (21 calls with at least one miss)
+
+1. **Sub-disposition when several blockers are present (17 misses, the biggest loss).** The model picks a real blocker,
+   but not the one the gold treats as primary: Family Discussion vs Travel Constraint (AVT-001, 020, 040 one way;
+   034, 043 the other), Travel Constraint vs Treatment Concern (AVT-014, 047), Cost Concern vs Current Treatment or Vague
+   Deferral (AVT-038, 032). The workbook's tie-break order lives in the rules, but which blockers are "unresolved" is the
+   model's call, and it often keeps one the gold considers settled.
+2. **Next call at (11 misses).** Three come from the disposition errors below (no date given at all).
+   Five sit on calls whose sub-disposition is also wrong (AVT-013, 015, 034, 040, 043). The other three have the right
+   sub-disposition but the wrong default gap: the rules pick the +1 or +3 day default from the extracted next step
+   (information requested → +1, vague deferral → +3), while the gold uses +3 for these Travel Constraint calls on AVT-019 and
+   AVT-024 and +1 on AVT-048. AVT-024's "next week after Dussehra" is also an unresolved event, so the callback time was voided.
+3. **Short or interrupted calls read as Unable to Assess (AVT-003, 011).** The gold sees enough to say Follow-up Required
+   with Family Discussion; the model judged the conversation incomplete, and that costs all four fields on each call.
+4. **One refusal call (AVT-042)** read as Not Interested / Explicit Refusal; the gold keeps it as Follow-up Required with a
+   treatment concern. **AVT-022** lead quality: Not Assessable vs gold Low.
+
+The holdout score is 6 points under dev, mostly on sub-disposition and next call at (patterns 1 and 2). Dev was used to
+fix rules and the prompt, so the holdout number is the better estimate for unseen calls. These misses were not tuned
+against after the holdout was scored.
