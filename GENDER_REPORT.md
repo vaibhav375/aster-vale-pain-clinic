@@ -54,6 +54,50 @@ No other gendered phrasing (didi, bhaiya, beta) appears either.
 words, reached leave-one-out balanced accuracy of 50% (NB) and 48% (LR) and found 0% of female callers: a coin flip.
 So with no explicit cue the scorer returns Unknown.
 
+## Independent accuracy check
+
+The agreement figures further down compare the scorer with reference labels drafted from the same kinds of cues, so they
+show consistency. To measure accuracy separately, a second annotator labelled every call blind, and the calls it could not
+settle were read by hand. Both are evaluation only: `caller_gender.py` never calls a model.
+
+1. **Blind annotator** (`eval_gender_llm.py`): gpt-oss-120b on Groq read each numbered transcript with no access to the
+   scorer, its cues or its output. It was asked for the main caller's gender as presented in the conversation (how others
+   address them, how they refer to themselves and relatives, their name, not the topic or symptoms), with quotes, or Unknown.
+   Three samples per call (seeds 42–44) were majority-voted (`gender/llm_reference.jsonl`; 400K tokens, about $0.15).
+2. **Calls read by hand** (`gender/checked_reference.jsonl`): the 3 calls where the annotator said Unknown or disagreed.
+   - **AVT-004, Male:** the agent asks for "Vikram" and the caller confirms; "sir" throughout.
+   - **AVT-049, Male:** the agent says "Mr. Pranav"; speaker labels are partly swapped in this call.
+   - **AVT-008, Female but ambiguous:** a two-person call. Renu's husband opens and closes it; Renu talks through the
+     middle and has the most customer words. The annotator voted Male 2–1.
+
+Scored with `eval_gender.py`:
+
+| Reference | Calls with a label | Scorer answers | Correct when it answers (95% CI) | Cohen's kappa |
+|---|---|---|---|---|
+| Blind annotator alone | 48 (2 Unknown) | 48 | 47 / 48 (0.891–0.996) | 0.95 |
+| Annotator + 3 calls read by hand | 50 | 50 | 50 / 50 (0.929–1.000) | 1.00 |
+
+The one disagreement with the annotator is the mixed call AVT-008, where the question itself (who is the main caller?) is
+open. **Best estimate: 49–50 of 50 correct on these calls, with a 95% lower bound near 89–93%.**
+
+**Cue ablation** (the scorer re-run with cue types switched off, against the checked labels): what happens on calls that
+lack a cue.
+
+| Cues used | Calls it answers | Correct when it answers |
+|---|---|---|
+| All | 50 / 50 | 50 / 50 |
+| Without agent address | 25 / 50 | 25 / 25 |
+| Agent address only | 49 / 50 | 49 / 49 |
+| Caller's name only | 18 / 50 | 18 / 18 |
+| Kin self-reference only | 11 / 50 | 11 / 11 |
+
+Every cue type is accurate whenever it fires; what changes is coverage. If the agent never says sir or ma'am, about half the
+calls come back Unknown rather than wrong. That is the expected behaviour on unseen calls with fewer cues.
+
+**What this does not measure.** Both annotators read the same text, so this is accuracy of "gender as presented in the
+conversation", not self-reported gender, and there is no audio. The 50 calls are the development set, and 50 calls cannot
+rule out an error rate of a few percent.
+
 ## Reference labels
 
 There is no gold gender label. Draft labels for all 50 calls were written by reading each transcript, separately from the
@@ -64,7 +108,7 @@ AVT-008 as a mixed call (a man and a woman both speak; the woman speaks most). T
 and the reviewer's reason. The other 39 rows are unreviewed drafts.
 
 The reference was not built from the scorer, but it rests on the same visible cues (mostly the agent's sir/ma'am),
-so agreement with it measures consistency more than independent accuracy.
+so agreement with it measures consistency more than independent accuracy; the independent check above is the accuracy figure.
 
 ## Results on the 50 calls
 

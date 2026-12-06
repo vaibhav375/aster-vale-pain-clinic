@@ -2,11 +2,19 @@
 
 ## Setup
 
-Python 3.12.
+Python 3.12. Dependencies are pinned in `requirements.txt`: `groq==1.7.0`, `pydantic==2.14.4`, `pytest==9.2.0`; Task 2 and
+the data converter use the standard library only.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env    # then put your Groq key after GROQ_API_KEY=
+```
+
+`data/labeled.jsonl` and `data/input_50.jsonl` come from the workbook's "50 Labeled Calls" tab. To rebuild them (multiline
+transcripts kept, the sheet's literal `null` turned into JSON null, input file limited to the four input fields):
+
+```bash
+.venv/bin/python make_data.py "FDE Hiring Assignment — Aster Vale Pain Clinic — Candidate.xlsx"
 ```
 
 The runner reads only the `GROQ_API_KEY` environment variable. `.env` is git-ignored and is not part of the submission.
@@ -23,7 +31,7 @@ set -a; . ./.env; set +a
 > Finished calls are cached, so the second run only labels the calls that got fallbacks.
 >
 > **On a paid (Developer tier) key**, add `--tpm 200000`: the 8K tokens/min default is the free-tier limit and only paces
-> requests, so raising it changes speed, not labels. The submitted run finished this way.
+> requests, so raising it changes speed, not labels. The submitted run used `--tpm 40000` while sharing the key with two other runs.
 
 Input: JSONL with `transcript_id`, `call_started_at`, `timezone`, `transcript`. Output: one line per input, in input order, with exactly
 `transcript_id`, `disposition`, `sub_disposition`, `lead_quality`, `next_call_at`. A side log (`predictions.log.jsonl`) holds the
@@ -34,7 +42,7 @@ evidence, token usage, re-asks and any fallback reason for every call, and a sum
 One Groq call per transcript extracts **evidence**, not labels: fixed-choice answers (was a slot confirmed, every reason the customer
 gave with its turn and whether it is still open, was a callback acknowledged, the time parts the speakers said) with short verbatim quotes and turn numbers.
 Each call is sampled 5 times (seeds 42–46) and the evidence is majority-voted field by field before any rule runs; single runs
-changed labels on 13 of 50 calls between identical runs, voted runs on 5 (see `ERROR_ANALYSIS.md`).
+changed labels on 13 of 50 calls between identical runs, voted runs on 5 (see `ITERATION_LOG.md`).
 Python picks the final stated main unresolved blocker from those reasons (the one the customer calls main, else the open one
 raised last, else the workbook order) and then applies the workbook rules: D6 outcome precedence, the allowed parent/child pairs, the tie-break orders, the lead-quality
 order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/Kolkata`. The model never computes a date.
@@ -66,7 +74,7 @@ order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/
 About 45–60 minutes for 50 calls on a free key, set by the 8K tokens/min limit. One run of 50 calls uses about 175K–210K tokens
 counted against the 200K tokens/day limit (Groq does not count cached prompt tokens). If the daily quota runs out mid-run, the
 remaining records get fallbacks, the runner says so, and re-running the same command later fills them in from where it stopped.
-`--reasoning-effort low` uses about 165K tokens but scored much worse on dev calls (see `ERROR_ANALYSIS.md`).
+`--reasoning-effort low` uses about 165K tokens but scored much worse on dev calls (see `ITERATION_LOG.md`).
 
 `--samples N` (default 5): the first sample of every call runs first, then the extra ones. If the daily quota runs out during the
 extra samples, the runner stops sampling and votes with what it has, so a free key gives roughly single-sample labels; no record
@@ -103,10 +111,33 @@ Rules over the transcript text: how the agent addresses the caller (sir/ma'am, M
 and the caller's stated name, looked up in a 23,844-name Indian electoral-roll table (CC0), then a hand list, then a small
 letter-pattern Naive Bayes model for unseen names. Cues are weighted and capped, a call handed to another person is scored on
 the segment where the main caller speaks most, and weak or conflicting evidence returns `Unknown` instead of a guess.
-See `GENDER_REPORT.md` for method and limits. Its 50/50 figure is agreement with reference labels drafted from the same
-kinds of cues (11 of them checked by hand), so it shows consistency, not independent accuracy; the name model's own held-out check
-(names it never saw in training) is the independent number.
+**Measured accuracy:** 47 of 48 against a blind second annotator (κ 0.95); 50 of 50 once the 3 calls it could not settle
+were read by hand (95% CI 93–100%). Without the agent's sir/ma'am, half the calls come back Unknown and the rest stay correct.
+The check uses `eval_gender_llm.py` (an LLM annotator, evaluation only; the predictor never calls a model) and
+`eval_gender.py`. See `GENDER_REPORT.md` for method, results and limits.
 
 ## Results
 
-See `ERROR_ANALYSIS.md` for per-field accuracy on all 50 calls, dev and holdout, failure patterns, every change made and token use.
+Task 1, submitted run, all 50 calls: disposition 0.96, sub-disposition 0.78, lead quality 0.94, next_call_at 0.88, whole-record
+exact match 0.72, weighted 61.7 / 70 (holdout 59.67). `ERROR_ANALYSIS.md` has accuracy by split, failure patterns, changes made,
+runtime, tokens and cost; `ITERATION_LOG.md` has every measurement in order.
+
+## Workbook requirements and where they are met
+
+| Requirement (Assignment tab) | Where |
+|---|---|
+| Open model on Groq; exact model ID recorded | `openai/gpt-oss-120b` (Settings); checked against the key at start, no silent switch; in every run summary |
+| Own prompt and small reproducible runner; no per-record hardcoding, external search, source systems or manual correction | `label_calls.py`, `labeler/`; no transcript IDs in code; `predictions.jsonl` is the runner's output, replayed by `verify_run.py` |
+| Input contract: only `transcript_id`, `call_started_at`, `timezone`, `transcript`; gold never an input | `labeler/pipeline.py` (`build_messages`); `data/input_50.jsonl` holds only those fields |
+| Output contract: exactly five keys, valid pair, ISO time with seconds and +05:30 or JSON null | `labeler/rules.py` (`validate_output`) on every record; `verify_run.py` |
+| Prompt ownership: full prompt templates, examples from training data, pre/postprocessing, deterministic logic; no label lookup | `labeler/prompts/`, `preprocess.py`, `vote.py`, `rules.py`, `callback.py`, `when.py` |
+| README: one command from input JSONL to prediction JSONL; `GROQ_API_KEY` from the environment | Task 1 and Setup above |
+| Dependency versions, model ID, temperature and generation settings, retries, JSON parsing, timeouts | Setup and Settings above |
+| Develop and test on the labelled 50; local validation subset | `data/split.json` (35 dev, 15 holdout); `evaluate.py --ids dev\|holdout` |
+| Per-field accuracy, whole-record exact match, main failure patterns, changes made | `ERROR_ANALYSIS.md` sections 1–3 |
+| Concise error analysis with runtime, token usage and estimated cost | `ERROR_ANALYSIS.md` section 4 |
+| Predictions for all 50 records, JSONL, one object per line | `predictions.jsonl` (50 lines, input order; its run log is `predictions.log.jsonl`) |
+| Exclude API keys and secrets | `.env` is git-ignored; `package.sh` refuses a zip containing a key-like string or `.env` |
+| Data: export preserving multiline text; literal null becomes JSON null | `make_data.py` (rebuilds `data/` byte for byte from the workbook) |
+| Scoring contract: no missing or duplicate IDs, every record parseable | the runner never drops a record (a failed call gets a logged fallback); `verify_run.py` checks IDs |
+| Label rules P0–P2, PAIR, D1–D6, SUB, LQ, F1–F12, EX1–EX6 | code in `labeler/rules.py`, `callback.py`, `when.py`; definitions in the prompt; unit tests in `tests/` (EX1–EX6 each have one) |
