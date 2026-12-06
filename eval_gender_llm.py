@@ -8,6 +8,7 @@ as presented in the conversation. Three samples (seeds 42-44) are majority-voted
   .venv/bin/python eval_gender_llm.py data/input_50.jsonl gender/llm_reference.jsonl
 """
 import json
+import os
 import sys
 import time
 from collections import Counter
@@ -15,7 +16,6 @@ from collections import Counter
 import groq
 
 from labeler.io import read_inputs, write_jsonl
-from labeler.llm import make_client
 from labeler.preprocess import parse_turns, render
 
 MODEL, SEEDS = "openai/gpt-oss-120b", (42, 43, 44)
@@ -49,7 +49,8 @@ def ask(client, transcript: str, seed: int) -> dict:
 
 def main(argv=None) -> int:
     inp, out = (sys.argv[1:] if argv is None else argv)[:2]
-    client, rows, tokens = make_client(), [], 0
+    client = groq.Groq(api_key=os.environ["GROQ_API_KEY"], max_retries=0, timeout=60)
+    rows, tokens = [], 0
     for rec in read_inputs(inp):
         samples = [ask(client, rec["transcript"], s) for s in SEEDS]
         tokens += sum(s["usage"] for s in samples)

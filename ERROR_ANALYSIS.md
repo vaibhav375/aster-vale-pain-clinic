@@ -99,4 +99,4 @@ added the weekday of a stated date.
 | Speaker labels swapped for a whole call | The workbook says labels may be imperfect. `parse_turns` reads roles from the dialogue (clinic talk vs. the caller's own pain and family) and swaps them back. All 50 calls are clearly agent-side as labelled (margin +5 or more), so no output changed |
 | Fresh install | New virtualenv from `requirements.txt` on Python 3.12: 333 tests pass |
 
-Task 2 (caller gender) has its own method, accuracy and limits in `GENDER_REPORT.md`.
+Task 2 (caller gender) is a separate submission with its own README and report.

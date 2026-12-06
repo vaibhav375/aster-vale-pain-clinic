@@ -6,5 +6,5 @@ __pycache__/
 .pytest_cache/
 research_notes/
 reports/
-submission.zip
+submission*.zip
 .superpowers/

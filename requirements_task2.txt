@@ -1,0 +1,3 @@
+pytest==9.2.0
+# only for eval_gender_llm.py, the evaluation-only blind annotator; the predictor needs nothing beyond Python 3.12
+groq==1.7.0
