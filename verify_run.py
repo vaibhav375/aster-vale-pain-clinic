@@ -19,6 +19,7 @@ from labeler.callback import valid_callback_time
 from labeler.io import read_inputs
 from labeler.preprocess import parse_turns
 from labeler.rules import label
+from labeler import blocker
 from labeler.schema import Evidence, parse_evidence
 from labeler.vote import vote_evidence
 from labeler.when import to_ist
@@ -111,7 +112,7 @@ def verify(preds: list[dict], log_rows: list[dict], recs: list[dict]) -> dict:
             continue
         start, turns = to_ist(rec["call_started_at"]), parse_turns(rec["transcript"])
         ev = Evidence.model_validate({k: v for k, v in row["evidence"].items() if k != "direct_labels"})
-        want = {"transcript_id": tid, **label(ev, start)}
+        want = {"transcript_id": tid, **label(blocker.apply(ev, row.get("blocker_pass")), start)}
         if want != p:
             report["replay_mismatch"].append(f"{tid}: output {p} != rules {want}")
         if len(row.get("samples") or []) > 1:

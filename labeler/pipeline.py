@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from labeler import blocker
 from labeler.io import read_inputs, write_jsonl
 from labeler.llm import (BudgetExceeded, LLMError, TokenThrottle, cache_key, call_evidence, check_model_available,
                          make_client)
@@ -158,9 +159,44 @@ def revote(rec: dict, row: dict, ctx: RunContext) -> dict:
     return out
 
 
+def blocker_pass(rec: dict, row: dict, ctx: RunContext, system: str, version: str, k: int) -> dict | None:
+    """Second pass when 2+ blockers stay open on a Follow-up call; returns the relabelled record, or None if not needed."""
+    ev = Evidence.model_validate({x: v for x, v in row["evidence"].items() if x != "direct_labels"})
+    start = to_ist(rec["call_started_at"])
+    if label(ev, start)["disposition"] != "Follow-up Required" or len(ev.unresolved_blockers) < 2:
+        return None
+    cands = blocker.candidates(ev, row.get("samples") or [row["evidence"]])
+    answers = []
+    for i in range(k):
+        if ctx.budget_exhausted:
+            break
+        tag = f"{version}/{ctx.reasoning_effort}/{json.dumps(cands)}/s{i}"
+        try:
+            res = call_evidence(ctx.client, model=ctx.model, messages=blocker.messages(rec, cands, system), direct=False,
+                                mode="json_object", max_completion_tokens=ctx.max_completion_tokens,
+                                throttle=ctx.throttle, cache_dir=Path(ctx.cache_dir), reasoning_effort=ctx.reasoning_effort,
+                                seed=ctx.seed + i, cache_key=cache_key(ctx.model, tag, False, rec),
+                                parse=blocker.parser(cands))
+        except BudgetExceeded:
+            ctx.budget_exhausted = True
+            break
+        except LLMError as e:
+            row.setdefault("calls", []).append({"usage": e.usage, "attempts": e.attempts, "cached": False,
+                                                "error": str(e), "pass": "blocker"})
+            continue
+        answers.append(res.evidence)
+        row.setdefault("calls", []).append({"usage": res.usage, "attempts": res.attempts, "cached": res.cached,
+                                            "pass": "blocker"})
+    row["blocker_pass"] = {"candidates": cands, "answers": answers,
+                           "main": blocker.decide([a["main"] for a in answers], k)}
+    out = {"transcript_id": rec["transcript_id"], **label(blocker.apply(ev, row["blocker_pass"]), start)}
+    validate_output(out)
+    return out
+
+
 def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=False, ids=None, limit=None,
         cache_dir=".cache/groq", tpm=8000, max_completion_tokens=2500, mode="json_object", reasoning_effort="medium",
-        samples=1) -> dict:
+        samples=1, blocker_samples=0) -> dict:
     t0 = time.monotonic()
     recs = [r for r in read_inputs(input_path) if ids is None or r["transcript_id"] in set(ids)][:limit]
     if client is None:
@@ -181,6 +217,11 @@ def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=Fal
         for k, (rec, row) in enumerate(zip(recs, rows)):
             if not row["fallback_reason"] and len(row["samples"]) > 1:
                 outs[k] = revote(rec, row, ctx)
+    if blocker_samples:
+        bsys, bver = blocker.load()
+        for k, (rec, row) in enumerate(zip(recs, rows)):
+            if not row["fallback_reason"]:
+                outs[k] = blocker_pass(rec, row, ctx, bsys, bver, blocker_samples) or outs[k]
     write_jsonl(output_path, outs)
     p = Path(output_path)
     write_jsonl(str(p.with_name(p.stem + ".log.jsonl")), rows)
@@ -199,7 +240,8 @@ def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=Fal
             + tok["completion_tokens"] * pout) / 1e6
     summary = {
         "model": model, "prompt_version": version, "mode": mode, "reasoning_effort": reasoning_effort, "direct": direct, "records": len(rows),
-        "samples": samples, "extra_samples_stopped": stopped,
+        "samples": samples, "extra_samples_stopped": stopped, "blocker_samples": blocker_samples,
+        "blocker_pass_records": sum("blocker_pass" in r for r in rows),
         "api_calls": sum(c["attempts"] for c in calls if not c["cached"]),
         "cache_hits": sum(bool(c["cached"]) for c in calls),
         "fallbacks": dict(collections.Counter(r["fallback_reason"].split(":")[0] for r in rows if r["fallback_reason"])),

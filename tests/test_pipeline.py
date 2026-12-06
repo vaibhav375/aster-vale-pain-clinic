@@ -143,3 +143,49 @@ def test_reasoning_effort_reaches_the_api_and_the_cache_key(tmp_path):
 def test_summary_projects_counted_tokens(tmp_path):
     _, summary, _, _ = go(tmp_path, [OK] * 3)
     assert summary["projected_counted_per_50"] == (100 - 40 + 20) * 50  # cached tokens do not count toward Groq limits
+
+
+TWO_OPEN = json.dumps({**EV().model_dump(), "reasons": [
+    {"blocker": "travel_constraint", "turn": 1, "status": "open", "called_main": False},
+    {"blocker": "family_discussion", "turn": 2, "status": "open", "called_main": False}]})
+
+
+def B(main):
+    return json.dumps({"main": main, "turn": 1, "quote": "I knee pain"}), "stop"
+
+
+def test_blocker_pass_off_keeps_the_rule_pick(tmp_path):
+    _, summary, out, log = go(tmp_path, [(TWO_OPEN, "stop"), OK, OK])
+    assert out[0]["sub_disposition"] == "Family Discussion" and "blocker_pass" not in log[0]  # raised last
+
+
+def test_blocker_pass_majority_overrides_the_rule_pick(tmp_path):
+    client, summary, out, log = go(tmp_path, [(TWO_OPEN, "stop"), OK, OK] + [B("travel_constraint")] * 2
+                                   + [B("family_discussion")], blocker_samples=3)
+    assert out[0]["sub_disposition"] == "Travel Constraint" and log[0]["blocker_pass"]["main"] == "travel_constraint"
+    assert summary["blocker_pass_records"] == 1 and len(client.calls) == 6
+    assert "Candidates:" in client.calls[3]["messages"][1]["content"]
+
+
+def test_blocker_pass_tie_or_split_keeps_the_rule_pick(tmp_path):
+    _, _, out, log = go(tmp_path, [(TWO_OPEN, "stop"), OK, OK, B("tie"), B("travel_constraint"),
+                                   B("family_discussion")], blocker_samples=3)
+    assert out[0]["sub_disposition"] == "Family Discussion" and log[0]["blocker_pass"]["main"] is None
+
+
+def test_blocker_pass_answer_outside_the_candidates_is_reasked(tmp_path):
+    client, _, out, _ = go(tmp_path, [(TWO_OPEN, "stop"), OK, OK, B("cost_concern")] + [B("travel_constraint")] * 3,
+                           blocker_samples=3)
+    assert out[0]["sub_disposition"] == "Travel Constraint" and len(client.calls) == 7
+
+
+def test_blocker_pass_failed_sample_does_not_lose_the_record(tmp_path):
+    _, _, out, log = go(tmp_path, [(TWO_OPEN, "stop"), OK, OK, http_error(groq.BadRequestError, 413),
+                                   B("travel_constraint"), B("travel_constraint")], blocker_samples=3)
+    assert out[0]["sub_disposition"] == "Travel Constraint" and len(log[0]["blocker_pass"]["answers"]) == 2
+
+
+def test_blocker_pass_replays_in_verify_run(tmp_path):
+    import verify_run
+    _, _, out, log = go(tmp_path, [(TWO_OPEN, "stop"), OK, OK] + [B("travel_constraint")] * 3, blocker_samples=3)
+    assert verify_run.verify(out, log, RECS)["replay_mismatch"] == []

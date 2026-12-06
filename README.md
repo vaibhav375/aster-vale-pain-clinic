@@ -1,5 +1,22 @@
 # Aster Vale Pain Clinic: call labelling (Task 1) and caller gender (Task 2)
 
+## Quick start
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+export GROQ_API_KEY=...        # or: cp .env.example .env, fill it in, then: set -a; . ./.env; set +a
+.venv/bin/python label_calls.py data/input_50.jsonl predictions.jsonl --tpm 200000   # Task 1, paid key: ~30-40 min, ~$0.46
+.venv/bin/python caller_gender.py data/input_50.jsonl gender_predictions.jsonl      # Task 2, no key, no model
+.venv/bin/python verify_run.py predictions.jsonl && .venv/bin/python evaluate.py predictions.jsonl --ids all
+```
+
+**Free Groq key (200K tokens/day):** add `--samples 1 --blocker-samples 0` and drop `--tpm`. That fits one day's quota
+and takes about 45–60 minutes. Expect about 2 points less (re-voting the saved samples: 61.1 with one sample, 62.7 with
+five, before the second pass) and more variation between runs. With the defaults the run still
+finishes: extra samples and the second pass stop when the quota runs out, and finished calls are cached for a re-run.
+
+Submitted run: **62.8 / 70** on the 50 labelled calls (details in Results and `ERROR_ANALYSIS.md`).
+
 ## Setup
 
 Python 3.12. Dependencies are pinned in `requirements.txt`: `groq==1.7.0`, `pydantic==2.14.4`, `pytest==9.2.0`; Task 2 and
@@ -26,12 +43,12 @@ set -a; . ./.env; set +a
 .venv/bin/python label_calls.py data/input_50.jsonl predictions.jsonl
 ```
 
-> **On a free Groq key, 50 calls can need slightly more than one day's 200K-token quota.** If the summary says
-> "Daily quota reached", run the same command again once the quota frees up (Groq's window is a rolling 24 hours).
-> Finished calls are cached, so the second run only labels the calls that got fallbacks.
->
-> **On a paid (Developer tier) key**, add `--tpm 200000`: the 8K tokens/min default is the free-tier limit and only paces
+> **Paid (Developer tier) key:** add `--tpm 200000`. The 8K tokens/min default is the free-tier limit and only paces
 > requests, so raising it changes speed, not labels. The submitted run used `--tpm 40000` while sharing the key with two other runs.
+>
+> **Free key:** add `--samples 1 --blocker-samples 0` (see Runtime below). If the summary still says "Daily quota reached",
+> run the same command again once the quota frees up (Groq's window is a rolling 24 hours). Finished calls are cached, so
+> the second run only labels the calls that got fallbacks.
 
 Input: JSONL with `transcript_id`, `call_started_at`, `timezone`, `transcript`. Output: one line per input, in input order, with exactly
 `transcript_id`, `disposition`, `sub_disposition`, `lead_quality`, `next_call_at`. A side log (`predictions.log.jsonl`) holds the
@@ -44,7 +61,9 @@ gave with its turn and whether it is still open, was a callback acknowledged, th
 Each call is sampled 5 times (seeds 42–46) and the evidence is majority-voted field by field before any rule runs; single runs
 changed labels on 13 of 50 calls between identical runs, voted runs on 5 (see `ITERATION_LOG.md`).
 Python picks the final stated main unresolved blocker from those reasons (the one the customer calls main, else the open one
-raised last, else the workbook order) and then applies the workbook rules: D6 outcome precedence, the allowed parent/child pairs, the tie-break orders, the lead-quality
+raised last, else the workbook order). When two or more blockers are still open on a Follow-up call (7 of 50 calls), a short
+second call (`labeler/blocker.py`, 3 samples) reads the transcript with only those candidates and the workbook's definitions and
+names the customer's final main one. A majority must agree, else the rule's pick stands. Python then applies the workbook rules: D6 outcome precedence, the allowed parent/child pairs, the tie-break orders, the lead-quality
 order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/Kolkata`. The model never computes a date.
 
 | File | What it does |
@@ -54,31 +73,34 @@ order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/
 | `labeler/schema.py` | Evidence schema (Pydantic, unknown keys rejected); omitted keys mean none/false |
 | `labeler/llm.py` | Groq call, token throttle, retries, one re-ask, disk cache |
 | `labeler/vote.py` | Majority vote over the evidence samples of one call |
+| `labeler/blocker.py`, `prompts/blocker.md` | The second pass that picks the main blocker among 2+ open ones |
 | `labeler/rules.py`, `callback.py`, `when.py` | All label logic, deterministic and unit-tested |
 | `labeler/pipeline.py` | Runs the batch; never drops a record |
 
 ### Settings
 
 - Model `openai/gpt-oss-120b` (checked against the key's model list at start; no silent switch).
-- `temperature=0`, `top_p=1`, `seed=42` (+1 per extra sample), `--samples 5`, `reasoning_effort="medium"`, `max_completion_tokens=2500`, `response_format={"type": "json_object"}`.
+- `temperature=0`, `top_p=1`, `seed=42` (+1 per extra sample), `--samples 5`, `--blocker-samples 3`, `reasoning_effort="medium"`, `max_completion_tokens=2500`, `response_format={"type": "json_object"}`.
 - Throttle: rolling 60-second window under 8,000 tokens/min (`--tpm`), counting the reserved completion tokens.
 - Retries: 429 waits `retry-after` up to 120 s, at most 3 times; a longer wait means the daily quota is spent. 5xx, timeouts and
   connection errors retry after 2 s and 4 s. 413 and other 4xx fail at once. HTTP timeout 60 s; the SDK's own retries are off.
 - Parsing: invalid JSON, a schema violation or a cut-off answer gets one re-ask with the error. If that fails too, the record gets
   the fallback `Follow-up Required / Travel Constraint / Medium / +3 days 11:00` (the most common labels) and the reason is logged.
-- Cache: `.cache/groq/`, keyed on model, prompt version, mode, reasoning effort and the record. Re-running the same command reuses
+- Cache: `.cache/groq/`, keyed on model, prompt version, mode, reasoning effort, sample and the record (the second pass also on its candidates). Re-running the same command reuses
   every finished call.
 
 ### Runtime and the free-tier quota
 
-About 45–60 minutes for 50 calls on a free key, set by the 8K tokens/min limit. One run of 50 calls uses about 175K–210K tokens
+With `--samples 1 --blocker-samples 0`, about 45–60 minutes for 50 calls on a free key, set by the 8K tokens/min limit. That run uses about 175K–210K tokens
 counted against the 200K tokens/day limit (Groq does not count cached prompt tokens). If the daily quota runs out mid-run, the
 remaining records get fallbacks, the runner says so, and re-running the same command later fills them in from where it stopped.
 `--reasoning-effort low` uses about 165K tokens but scored much worse on dev calls (see `ITERATION_LOG.md`).
 
 `--samples N` (default 5): the first sample of every call runs first, then the extra ones. If the daily quota runs out during the
-extra samples, the runner stops sampling and votes with what it has, so a free key gives roughly single-sample labels; no record
-falls back unless its first sample failed. On a paid key a 5-sample v11 run costs about $0.44 (about 1.27M tokens, 547K of the prompt tokens cached); with `--tpm 40000` and three runs sharing one key it took 48 minutes.
+extra samples, the runner stops sampling and votes with what it has, and the second pass keeps the rule's pick, so a free key
+with the defaults gives roughly single-sample labels; no record falls back unless its first sample failed. On a paid key the submitted run cost about $0.46: $0.44 for the 5 evidence samples (about 1.27M tokens, 547K of the prompt
+tokens cached) and $0.02 for the second pass (21 calls, 65K tokens). With `--tpm 40000` and three runs sharing one key it took 48 minutes.
+`--blocker-samples 0` turns the second pass off.
 `--samples 1` gives the old single-sample behaviour.
 
 Other flags: `--ids A,B` (subset), `--limit N`, `--model`, `--mode strict` (Groq strict JSON schema; about 1K more input tokens per call),
@@ -99,7 +121,7 @@ callback time with no quote, and callback times whose day or hour words are not 
 scores the fixed split in `data/split.json`. The 15 holdout calls were untouched until the v5 run was scored; later changes
 were made after reading their misses, so the holdout score is optimistic (see `ERROR_ANALYSIS.md`).
 
-Tests: `.venv/bin/python -m pytest -q` (327 tests, including one per workbook rule clause).
+Tests: `.venv/bin/python -m pytest -q` (333 tests, including one per workbook rule clause).
 
 ## Task 2: caller gender (no transformer model)
 
@@ -118,8 +140,8 @@ The check uses `eval_gender_llm.py` (an LLM annotator, evaluation only; the pred
 
 ## Results
 
-Task 1, submitted run, all 50 calls: disposition 0.98, sub-disposition 0.78, lead quality 0.94, next_call_at 0.90, whole-record
-exact match 0.72, weighted 62.4 / 70 (holdout 59.67). `ERROR_ANALYSIS.md` has accuracy by split, failure patterns, changes made,
+Task 1, submitted run, all 50 calls: disposition 0.98, sub-disposition 0.80, lead quality 0.94, next_call_at 0.90, whole-record
+exact match 0.74, weighted 62.8 / 70 (holdout 59.67). `ERROR_ANALYSIS.md` has accuracy by split, failure patterns, changes made,
 runtime, tokens and cost; `ITERATION_LOG.md` has every measurement in order.
 
 ## Workbook requirements and where they are met

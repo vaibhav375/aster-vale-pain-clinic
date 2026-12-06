@@ -104,12 +104,14 @@ def _failed_generation(e: groq.APIStatusError) -> str | None:
 
 def call_evidence(client, *, model, messages, direct, mode, max_completion_tokens, throttle, cache_dir: Path,
                   cache_key: str, max_wait_s: float = 120, sleep=time.sleep, reasoning_effort: str = "low",
-                  seed: int = 42) -> CallResult:
+                  seed: int = 42, parse=None) -> CallResult:
+    """parse(raw) -> dict validates one answer (default: the evidence schema); a failure gets the one re-ask."""
+    parse = parse or (lambda raw: parse_evidence(raw, direct).model_dump())
     path = Path(cache_dir) / f"{cache_key}.json"
     if path.exists():
         try:
             hit = json.loads(path.read_text())
-            parse_evidence(json.dumps(hit["evidence"]), direct)
+            parse(json.dumps(hit["evidence"]))
             return CallResult(hit["evidence"], hit.get("usage", {}), 0, True, None)
         except (ValueError, KeyError):
             pass  # corrupt or stale cache entry: call again
@@ -157,7 +159,7 @@ def call_evidence(client, *, model, messages, direct, mode, max_completion_token
         try:
             if finish == "length":
                 raise ValueError("output cut off at max_completion_tokens")
-            ev = parse_evidence(raw, direct).model_dump()
+            ev = parse(raw)
         except ValueError as e:
             if reasks:
                 raise LLMError(f"invalid output after re-ask: {str(e)[:200]}", usage, attempts) from None

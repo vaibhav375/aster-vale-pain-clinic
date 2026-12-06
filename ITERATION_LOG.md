@@ -82,7 +82,25 @@ Rows 14–21 were made after the holdout had been scored and read, so no clean h
 Probe on 6 dev calls (3 that low effort got wrong, 3 it got right): 24/24 fields. Counted tokens ≈ 175K per 50 without re-asks, 211K with the one re-ask it had (now fixed by row 11).
 That leaves little margin under the 200K daily limit: a long transcript or a cold prompt cache can push a full run over. The runner then writes fallbacks for the rest and says to re-run; finished calls come from the disk cache, so the re-run only pays for the missing ones.
 
-## Final run (prompt v11, 5-sample vote: the submitted `predictions.jsonl`)
+## Final round (2026-12-06/07): conformance suite, robustness, second blocker pass, 9 samples
+
+Same v11 evidence throughout; scores are weighted /70 on all 50 for the three v11 runs (a, b, c). The submitted run is a.
+
+| Step | What was done | Result |
+|---|---|---|
+| Workbook conformance suite | 94 tests, each named after the clause it checks (P2, PAIR, D1–D6, SUB, LQ, F1–F12, EX1–EX6) | 93/94: D3 (a booking fixes a day and a time) was not enforced |
+| D3 in `rules.disposition` | A confirmed booking needs a clock time or bounded window; a day alone is a visit intention | AVT-050 disposition and next call fixed; 61.7, 61.7, 62.4 → 62.4, 62.4, 63.1 (0 API calls) |
+| Label noise, Task 2 | Relabelled the 50 calls | Whole-call swap: 24/50 → 50/50 after role inference in `parse_turns`; 20% flipped turns 50/50; 30% 47/50 |
+| Malformed input | Empty, null or unlabelled transcript, `Z` or offset-less time, other `timezone`, 3,000 turns, Devanagari, numeric ID | All produce valid records; a null transcript crashed into the fallback and is now read as an empty call |
+| Re-vote simulation | Draws of k samples from the 15 saved per call, 8 draws each | k=1 61.1, 3 61.4, 5 62.7, 7 62.9, 9 63.1 |
+| 9 real samples | 4 extra samples per call on each run, $0.34 per run | 62.7, 62.4, 61.4 vs 62.4, 62.4, 63.1 with 5: dropped |
+| Second blocker pass | 3 samples of a short call on Follow-up calls with 2+ open blockers (7–10 per run) | 5-sample runs 62.8, 62.8, 63.5; 9-sample runs 63.5, 62.4, 61.8. Paired over six runs: 7 fixed (AVT-038 ×6, 049), 1 broken (040). Adopted |
+
+Prototype note: the first prototype measurement re-parsed logged evidence, which rebuilds the blocker list from sample 0
+instead of the vote (the same trap as the earlier rescoring script) and briefly showed different fixes. Measurements above
+use the voted blockers, and the final numbers come from the pipeline itself (`--blocker-samples 3`).
+
+## v11 run before the final round (prompt v11, 5-sample vote)
 
 **Honest estimate for unseen calls: about 52–62 out of 70.** The low end is still the single-sample v5 pipeline on the
 holdout before anything was changed after it was scored. The high end is the voted v11 pipeline; its changes were made

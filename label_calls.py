@@ -25,11 +25,13 @@ def main(argv=None) -> int:
     ap.add_argument("--reasoning-effort", choices=("low", "medium", "high"), default="medium")
     ap.add_argument("--samples", type=int, default=5,
                     help="evidence samples per call, majority-voted (seeds 42..); extras stop at the daily quota")
+    ap.add_argument("--blocker-samples", type=int, default=3,
+                    help="second-pass samples that pick the main blocker when 2+ stay open (0 = off)")
     a = ap.parse_args(argv)
     summary = run(a.input, a.output, model=a.model, direct=a.direct_labels,
                   ids=a.ids.split(",") if a.ids else None, limit=a.limit, cache_dir=a.cache_dir, tpm=a.tpm,
                   max_completion_tokens=a.max_completion_tokens, mode=a.mode,
-                  reasoning_effort=a.reasoning_effort, samples=max(1, a.samples))
+                  reasoning_effort=a.reasoning_effort, samples=max(1, a.samples), blocker_samples=max(0, a.blocker_samples))
     print(json.dumps(summary, indent=1))
     return 0  # the output always holds every input ID, fallbacks included
 

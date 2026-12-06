@@ -35,7 +35,7 @@
 {"transcript_id": "AVT-035", "disposition": "Follow-up Required", "sub_disposition": "Cost Concern", "lead_quality": "Medium", "next_call_at": "2026-10-16T11:00:00+05:30"}
 {"transcript_id": "AVT-036", "disposition": "Appointment Scheduled", "sub_disposition": "Clinic Visit", "lead_quality": "High", "next_call_at": null}
 {"transcript_id": "AVT-037", "disposition": "Appointment Scheduled", "sub_disposition": "Clinic Visit", "lead_quality": "High", "next_call_at": null}
-{"transcript_id": "AVT-038", "disposition": "Follow-up Required", "sub_disposition": "Cost Concern", "lead_quality": "Medium", "next_call_at": "2026-10-20T11:00:00+05:30"}
+{"transcript_id": "AVT-038", "disposition": "Follow-up Required", "sub_disposition": "Current Treatment", "lead_quality": "Medium", "next_call_at": "2026-10-20T11:00:00+05:30"}
 {"transcript_id": "AVT-039", "disposition": "Appointment Scheduled", "sub_disposition": "Clinic Visit", "lead_quality": "High", "next_call_at": null}
 {"transcript_id": "AVT-040", "disposition": "Follow-up Required", "sub_disposition": "Travel Constraint", "lead_quality": "Medium", "next_call_at": "2026-10-20T11:00:00+05:30"}
 {"transcript_id": "AVT-041", "disposition": "Follow-up Required", "sub_disposition": "Travel Constraint", "lead_quality": "Medium", "next_call_at": "2026-10-19T11:00:00+05:30"}
