@@ -22,3 +22,17 @@ def test_render_fits_budget_with_few_long_turns(n, size):
     t = [Turn(i, "agent" if i % 2 else "customer", "x" * size) for i in range(1, n + 1)]
     out = render(t, max_tokens=3300)
     assert estimate_tokens(out) <= 3300 and out.startswith("[1] ") and f"[{n}] " in out
+
+
+SWAPPED = ("Customer: Hello, I'm calling from Aster Vale. Our doctor can see you; shall I book a consultation?\n"
+           "Agent: I have pain in my knee and my back.\nCustomer: We treat this. I'll share the details on WhatsApp.\n"
+           "Agent: Okay.")
+
+
+def test_whole_call_swapped_labels_are_read_from_the_dialogue():
+    t = parse_turns(SWAPPED)
+    assert [x.speaker for x in t] == ["agent", "customer", "agent", "customer"]
+
+
+def test_labels_kept_when_the_dialogue_is_not_clearly_swapped():
+    assert [x.speaker for x in parse_turns("Customer: Hello.\nAgent: Hi, appointment?")] == ["customer", "agent"]

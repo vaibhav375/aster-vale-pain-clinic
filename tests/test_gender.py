@@ -70,3 +70,11 @@ def test_full_name_is_judged_by_first_name(name, gender):   # AVT-041: "Dev Meht
 @pytest.mark.parametrize("surname", ["Mehta", "Sharma", "Gupta", "Verma", "Mishra", "Joshi", "Tiwari"])
 def test_common_surname_alone_gives_no_cue(surname):   # "Mehta ji" says nothing about gender
     assert name_gender(surname) == (None, 0)
+
+
+def test_whole_call_swapped_labels_give_the_same_answer():
+    sw = {"Agent": "Customer", "Customer": "Agent"}
+    for tid, tr in _RECS.items():
+        flipped = "\n".join(sw[l.split(":", 1)[0]] + ":" + l.split(":", 1)[1] if l.split(":", 1)[0] in sw else l
+                            for l in tr.splitlines())
+        assert score_call(flipped)["caller_gender"] == score_call(tr)["caller_gender"], tid

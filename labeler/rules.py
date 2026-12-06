@@ -27,12 +27,17 @@ def _title(code: str) -> str:
     return code.replace("_", " ").title()
 
 
+def _has_slot_time(w) -> bool:
+    """D3: a booking fixes a clock time or bounded window, not only a day ("I'll meet you on the 21st" is a visit intention)."""
+    return w.hour >= 0 or w.part_of_day != "none" or (w.relative_amount >= 0 and w.relative_unit in ("minutes", "hours"))
+
+
 def disposition(ev: Evidence) -> str:
     if ev.invalid_reasons:
         return "Invalid Lead"
     if ev.refusal != "none":
         return "Not Interested"
-    if ev.appointment.confirmed:
+    if ev.appointment.confirmed and _has_slot_time(ev.consultation_when):
         return "Appointment Scheduled"
     if ev.meaningful_conversation:
         return "Follow-up Required"

@@ -155,6 +155,9 @@ Cue agreement (each cue type's majority on the whole call, before segmenting):
   state and community. Noise mostly makes a name give no cue rather than a wrong one.
 - **Agent address is the workhorse** (49 of 50 calls). Calls where the agent never uses sir/ma'am, a title or a name
   will mostly come back Unknown, by design.
-- **Speaker labels may be wrong** in the transcripts; a mislabelled agent line can add a wrong address cue.
+- **Speaker labels may be wrong** in the transcripts. Tested by relabelling the 50 calls: with Agent and Customer swapped for
+  a whole call, the role check in `parse_turns` restores the roles and all 50 stay correct (24 of 50 without it). With 20% of
+  turns flipped at random, 50 of 50 stay correct; at 30%, 47 are correct, 2 wrong and 1 Unknown. A mislabelled agent line can
+  still add a wrong address cue.
 - **Text only.** Voice pitch, the strongest real-world signal, is not available.
 - Coverage on these calls (0 Unknown) will not carry over to calls with fewer cues.

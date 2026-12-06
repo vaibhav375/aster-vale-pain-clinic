@@ -28,7 +28,28 @@ def parse_turns(transcript: str) -> list[Turn]:
             turns[-1][1] = f"{turns[-1][1]} {line}".strip()
         else:
             turns.append(["other", line])
+    if role_margin(turns) <= -SWAP_MARGIN:  # the labels are swapped for the whole call: read roles from the dialogue
+        turns = [[SWAP.get(s, s), t] for s, t in turns]
     return [Turn(i, s, t) for i, (s, t) in enumerate(turns, 1)]
+
+
+# Workbook: "Speaker labels may be imperfect; infer roles from dialogue." Scattered wrong labels are left alone (the cues
+# survive 20% flipped turns); a whole call with Agent and Customer swapped is detected from what each side says.
+AGENT_TALK = re.compile(r"\b(our (?:doctors?|cent(?:re|er)s?|clinics?|team|hospitals?|procedures?|protocol|facilit\w+|"
+                        r"specialists?)|aster vale|calling from|consultation|appointment|we (?:have|do|provide|offer|"
+                        r"perform|help|treat)|i'?ll share|whatsapp)\b", re.I)
+CUSTOMER_TALK = re.compile(r"\bmy (?:pain|knees?|back|legs?|shoulders?|neck|mother|father|husband|wife|son|daughter|mom|"
+                           r"dad|brother|sister|report|surgery)\b|\bi (?:have|had|am having) (?:pain|surgery)\b", re.I)
+SWAP, SWAP_MARGIN = {"agent": "customer", "customer": "agent"}, 3  # all 50 workbook calls score +5 or more
+
+
+def role_margin(turns) -> int:
+    """How much more the Agent-labelled side talks like the clinic than the Customer-labelled side."""
+    s = {"agent": 0, "customer": 0}
+    for sp, text in turns:
+        if sp in s:
+            s[sp] += len(AGENT_TALK.findall(text)) - len(CUSTOMER_TALK.findall(text))
+    return s["agent"] - s["customer"]
 
 
 def estimate_tokens(text: str) -> int:

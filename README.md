@@ -99,7 +99,7 @@ callback time with no quote, and callback times whose day or hour words are not 
 scores the fixed split in `data/split.json`. The 15 holdout calls were untouched until the v5 run was scored; later changes
 were made after reading their misses, so the holdout score is optimistic (see `ERROR_ANALYSIS.md`).
 
-Tests: `.venv/bin/python -m pytest -q`.
+Tests: `.venv/bin/python -m pytest -q` (327 tests, including one per workbook rule clause).
 
 ## Task 2: caller gender (no transformer model)
 
@@ -118,8 +118,8 @@ The check uses `eval_gender_llm.py` (an LLM annotator, evaluation only; the pred
 
 ## Results
 
-Task 1, submitted run, all 50 calls: disposition 0.96, sub-disposition 0.78, lead quality 0.94, next_call_at 0.88, whole-record
-exact match 0.72, weighted 61.7 / 70 (holdout 59.67). `ERROR_ANALYSIS.md` has accuracy by split, failure patterns, changes made,
+Task 1, submitted run, all 50 calls: disposition 0.98, sub-disposition 0.78, lead quality 0.94, next_call_at 0.90, whole-record
+exact match 0.72, weighted 62.4 / 70 (holdout 59.67). `ERROR_ANALYSIS.md` has accuracy by split, failure patterns, changes made,
 runtime, tokens and cost; `ITERATION_LOG.md` has every measurement in order.
 
 ## Workbook requirements and where they are met
@@ -140,4 +140,5 @@ runtime, tokens and cost; `ITERATION_LOG.md` has every measurement in order.
 | Exclude API keys and secrets | `.env` is git-ignored; `package.sh` refuses a zip containing a key-like string or `.env` |
 | Data: export preserving multiline text; literal null becomes JSON null | `make_data.py` (rebuilds `data/` byte for byte from the workbook) |
 | Scoring contract: no missing or duplicate IDs, every record parseable | the runner never drops a record (a failed call gets a logged fallback); `verify_run.py` checks IDs |
-| Label rules P0–P2, PAIR, D1–D6, SUB, LQ, F1–F12, EX1–EX6 | code in `labeler/rules.py`, `callback.py`, `when.py`; definitions in the prompt; unit tests in `tests/` (EX1–EX6 each have one) |
+| Label rules P0–P2, PAIR, D1–D6, SUB, LQ, F1–F12, EX1–EX6 | code in `labeler/rules.py`, `callback.py`, `when.py`; definitions in the prompt; `tests/test_workbook_rules.py` has a test for each clause, named after it (94 tests) |
+| Speaker labels may be imperfect; infer roles from dialogue without editing the transcript | the model is told labels may be wrong; `labeler/preprocess.py` (`role_margin`) swaps roles back when a whole call is mislabelled, for both tasks; `ERROR_ANALYSIS.md` section 5 |

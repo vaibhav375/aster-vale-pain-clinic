@@ -11,8 +11,8 @@ calls for development and 15 holdout calls kept aside.
 
 | Split | Disposition | Sub-disposition | Lead quality | Next call at | Whole-record exact match | Weighted /70 |
 |---|---|---|---|---|---|---|
-| All 50 | 0.96 | 0.78 | 0.94 | 0.88 | 0.72 | **61.7** |
-| Dev (35) | 0.943 | 0.800 | 0.943 | 0.914 | 0.771 | 62.57 |
+| All 50 | 0.98 | 0.78 | 0.94 | 0.90 | 0.72 | **62.4** |
+| Dev (35) | 0.971 | 0.800 | 0.943 | 0.943 | 0.771 | 63.57 |
 | Holdout (15) | 1.000 | 0.733 | 0.933 | 0.800 | 0.600 | 59.67 |
 
 Simple baselines on all 50: always Follow-up Required 0.72 disposition, always Medium 0.66 lead quality, always Travel
@@ -21,7 +21,7 @@ Constraint 0.28 sub-disposition.
 **What to expect on unseen calls: about 52–62 of 70.**
 - **The holdout is no longer clean.** It was untouched until the v5 run scored 52.3 on it (section 3). Every change after that
   was made after reading holdout misses, so 59.67 is optimistic, and 52.3 is the only untouched held-out figure.
-- **Runs vary.** Groq is not deterministic at temperature 0: three identical v11 runs scored 61.7, 61.7 and 62.4 on all 50,
+- **Runs vary.** Groq is not deterministic at temperature 0: three identical v11 runs score 62.4, 62.4 and 63.1 on all 50,
   with 6–7 of 50 calls changing between runs. The submitted run is the first of the three, fixed before scoring.
 - **Fifty calls is a small sample.** A 95% interval on a field's accuracy is roughly ±12 points.
 - **Some label paths are never exercised.** Invalid Lead, Unable to Assess, Rescheduled, Online Consultation and Do Not
@@ -35,7 +35,7 @@ Counted over the three v11 runs. A stable miss is a call that is wrong in all th
 |---|---|---|---|
 | Choosing between two live blockers | AVT-020, 034, 049, 030, 038, 026 (stable) | sub-disposition | Both reasons are real and still open; the model's final reason differs from the gold's. Family vs Travel (020, 034), Family vs Cost (049), waiting on another treatment read as Travel or Cost (030, 038), a timing problem kept open after the customer picked a day (026, gold Specific Callback). |
 | Gold departs from the written SUB rule | AVT-013, 032 (stable) | sub-disposition | An unresolved Treatment or Cost blocker is still open, yet the gold picks Information Requested / Vague Deferral. We follow the workbook rule and leave these wrong. |
-| Visit intention read as a booking | AVT-050 (stable) | all four | "I'll meet you on the 21st" taken as a confirmed slot (D3 says a visit intention is not a booking). |
+| Visit intention read as a booking | AVT-050 (stable) | sub-disposition, lead quality | The model takes "I'll meet you on the 21st" as a confirmed slot. The D3 check in code (a booking needs a clock time or window) now turns it back into Follow-up, so disposition and next call are right. The model still lists no open reason: it treats the customer's travel as answered once a day is named, and the gold keeps Travel Constraint open. |
 | Conditional refusal read as final | AVT-042 (2 of 3 runs) | disposition, sub, lead quality | "Only when you tell me will I want it. Forget it." is conditional (D2), so it should stay Follow-up / Treatment Concern / Not Assessable. |
 | Postponement flag on the next call | AVT-040, 048 (stable); 013, 019, 020, 026, 031, 034, 042 (some runs) | next_call_at | The +1 vs +3 day fallback depends on one flag, whether the customer's final word is a vague postponement (F7/F8). Most next-call errors are this flag flipping between runs, not date arithmetic, which is all in tested Python. |
 | Readiness | AVT-022 (stable) | lead quality | Medium where the gold has Low: the model did not see the customer's interest as curiosity only. |
@@ -57,7 +57,8 @@ Python, and why each evidence field carries a verbatim quote that `verify_run.py
 | v7 | Final stated reason wins; postponement wording; an agreed callback with no day is vague | 60.0 / 61.5 |
 | v8–v9 | Blocker timeline: the model lists every reason with its turn and status, and Python picks the final open one the customer calls main, else the last raised, else workbook order (D4) | sub-disposition 37.5 → 40.3 correct calls (mean of runs); 61.9–63.4 |
 | Workbook alignment (rules + v10) | Each workbook rule checked against the code: High needs no open blocker even when booked; full SUB order when no blocker is open; past same-day dates rejected (F6); an agent's unscheduled "I'll call you" is not a postponement (F7/EX4); `willingness_unknown` replaces a field whose omitted value meant "not assessable", so Not Assessable is exactly "need or willingness cannot be established" | no label changed on the saved runs except 2–3 next-call dates per run; the new field fires only on AVT-042, the gold's one such call |
-| v11 (submitted) | An agreed callback always carries the day and time words said for it (F3) | next call 41.7 → 44.0 correct calls; **61.7**, 61.7, 62.4 |
+| v11 | An agreed callback always carries the day and time words said for it (F3) | next call 41.7 → 44.0 correct calls; 61.7, 61.7, 62.4 |
+| Workbook conformance suite (submitted) | `tests/test_workbook_rules.py`: 94 tests, each named after the workbook clause it checks (P2, D1–D6, SUB, LQ, F1–F12, EX1–EX6). It found one rule that was not enforced: D3, a booking fixes a day and a time, so a day alone is a visit intention. The check is now in `rules.disposition` | AVT-050 disposition and next call fixed, no other label changed; **62.4**, 62.4, 63.1 (same saved model output, 0 API calls) |
 
 **Tried and dropped:**
 - **Strict JSON schema:** cost.
@@ -65,6 +66,9 @@ Python, and why each evidence field carries a verbatim quote that `verify_run.py
   direct next_call_at was 0.27.
 - **Reasoning effort high:** 21–22 of 50 calls per run returned empty output, scoring 48.7–53.1.
 - **A 10-sample pooled vote:** 61.1, between the two runs it pooled.
+- **More samples per call:** re-voting draws from the 15 saved v11 samples per call (8 draws per setting) averages 61.1 with
+  1 sample, 61.4 with 3, 62.7 with 5 and 63.1 with 9. Going from 5 to 9 gains less than the run-to-run spread and costs 1.8×
+  as much, so 5 stays.
 - **Prompts v8 and v9:** they scored about as well as v11. v9 has no way to detect unknown willingness, so it does not
   implement the Not Assessable rule as written.
 
@@ -82,5 +86,15 @@ Python, and why each evidence field carries a verbatim quote that `verify_run.py
 `verify_run.py` on the submitted run: 0 format errors, 0 replay mismatches (every label is reproduced by the rules from the
 logged evidence), 0 fallbacks. It flagged 3 callbacks for review (AVT-014, 023, 049), all with correct times; the model had
 added the weekday of a stated date.
+
+## 5. Robustness checks
+
+| Check | Result |
+|---|---|
+| Workbook rules, clause by clause (`tests/test_workbook_rules.py`) | 94 of 94 pass after the D3 fix; whole suite 327 tests |
+| Malformed input (empty, null or unlabelled transcript, `Z` or offset-less time, non-IST `timezone`, 3,000 turns, Devanagari) | Every record gets a valid output. A null transcript is read as an empty call. A non-text transcript, missing field, bad time or duplicate ID stops the run with the line number |
+| API failures (429 short and long waits, 413, 5xx, invalid JSON, length cut-off, daily quota mid-run) | Fake-client tests: retries or re-asks, then a logged fallback; every input still gets a record |
+| Speaker labels swapped for a whole call | The workbook says labels may be imperfect. `parse_turns` reads roles from the dialogue (clinic talk vs. the caller's own pain and family) and swaps them back. All 50 calls are clearly agent-side as labelled (margin +5 or more), so no output changed |
+| Fresh install | New virtualenv from `requirements.txt` on Python 3.12: 327 tests pass |
 
 Task 2 (caller gender) has its own method, accuracy and limits in `GENDER_REPORT.md`.

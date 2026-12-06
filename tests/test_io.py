@@ -15,6 +15,7 @@ def test_read_inputs_drops_gold_fields(tmp_path):
     ('{"transcript_id":"A"}', "missing"),
     ('not json', "line 1"),
     ('{"transcript_id":"A","call_started_at":"yesterday","timezone":"Asia/Kolkata","transcript":""}', "call_started_at"),
+    ('{"transcript_id":"A","call_started_at":"2026-11-09T14:00:00+05:30","timezone":"Asia/Kolkata","transcript":5}', "text"),
 ])
 def test_read_inputs_rejects_bad_lines(tmp_path, line, msg):
     p = tmp_path / "in.jsonl"
@@ -39,3 +40,9 @@ def test_utf8_bom_is_accepted(tmp_path):   # review: spreadsheet exports add a B
     p = tmp_path / "in.jsonl"
     p.write_bytes(b"\xef\xbb\xbf" + b'{"transcript_id": "A", "call_started_at": "2026-11-09T14:00:00+05:30", "timezone": "Asia/Kolkata", "transcript": "x"}\n')
     assert read_inputs(str(p))[0]["transcript_id"] == "A"
+
+
+def test_null_transcript_is_an_empty_call(tmp_path):
+    p = tmp_path / "in.jsonl"
+    p.write_text('{"transcript_id":"A","call_started_at":"2026-11-09T14:00:00+05:30","timezone":"Asia/Kolkata","transcript":null}\n')
+    assert read_inputs(str(p))[0]["transcript"] == ""

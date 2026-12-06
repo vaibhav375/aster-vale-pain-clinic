@@ -25,6 +25,10 @@ def read_inputs(path: str) -> list[dict]:
                 datetime.fromisoformat(raw["call_started_at"])
             except (TypeError, ValueError):
                 raise ValueError(f"line {n}: unparseable call_started_at {raw['call_started_at']!r}") from None
+            if raw["transcript"] is None:
+                raw["transcript"] = ""  # a missing transcript is an empty call, not a crash
+            elif not isinstance(raw["transcript"], str):
+                raise ValueError(f"line {n}: transcript must be text")
             tid = raw["transcript_id"]
             if tid in seen:
                 raise ValueError(f"line {n}: duplicate transcript_id {tid!r}")
