@@ -91,3 +91,46 @@ def test_enum_spelling_drift_is_normalised():   # review: "sunday" failed the re
     ev = parse_evidence('{"meaningful_conversation": true, "consultation_when": {"weekday": "Sunday"}, '
                         '"callback": {"status": "Agreed", "when": {"weekday": "wednesday"}}}', direct=False)
     assert ev.consultation_when.weekday == "sun" and ev.callback.status == "agreed" and ev.callback.when.weekday == "wed"
+
+
+from labeler.schema import blockers_from_reasons  # noqa: E402
+
+
+def R(b, turn, status="open", main=False):
+    return {"blocker": b, "turn": turn, "status": status, "called_main": main}
+
+
+def test_the_open_reason_raised_last_is_primary():   # AVT-034/043: "far" early, "I'll talk at home" at the end
+    assert blockers_from_reasons([R("travel_constraint", 40), R("family_discussion", 55)]) == (
+        ["travel_constraint", "family_discussion"], "family_discussion")
+
+
+def test_answered_and_dropped_reasons_are_not_blockers():
+    assert blockers_from_reasons([R("cost_concern", 30, "answered"), R("travel_constraint", 50, "dropped")]) == ([], "none")
+
+
+def test_a_reason_called_main_beats_a_later_one():
+    assert blockers_from_reasons([R("cost_concern", 20, main=True), R("family_discussion", 60)])[1] == "cost_concern"
+
+
+def test_equal_turns_use_the_workbook_order():   # Family, Cost, Travel, Current Treatment, Treatment Concern
+    assert blockers_from_reasons([R("travel_constraint", 50), R("cost_concern", 50)])[1] == "cost_concern"
+
+
+def test_a_blocker_raised_twice_uses_its_last_turn():
+    assert blockers_from_reasons([R("travel_constraint", 10), R("cost_concern", 30), R("travel_constraint", 60)])[1] == "travel_constraint"
+
+
+def test_parse_derives_blocker_fields_from_reasons():
+    raw = json.dumps({"meaningful_conversation": True,
+                      "reasons": [{"blocker": "travel_constraint", "turn": 12}, {"blocker": "family_discussion", "turn": 40}],
+                      "unresolved_blockers": ["cost_concern"], "primary_blocker": "cost_concern"})
+    ev = parse_evidence(raw, False)
+    assert (ev.unresolved_blockers, ev.primary_blocker) == (["travel_constraint", "family_discussion"], "family_discussion")
+    assert ev.reasons[0].status == "open" and ev.reasons[0].called_main is False   # omitted keys mean open / false
+
+
+def test_parse_without_reasons_keeps_the_old_blocker_fields():   # v7-and-earlier cache entries
+    raw = json.dumps({"unresolved_blockers": ["cost_concern"], "primary_blocker": "cost_concern"})
+    ev = parse_evidence(raw, False)
+    assert (ev.unresolved_blockers, ev.primary_blocker, ev.reasons) == (["cost_concern"], "cost_concern", [])

@@ -26,12 +26,17 @@ def test_primary_must_be_unresolved(): assert L(EV(unresolved_blockers=["travel_
 def test_specific_callback_needs_valid_time():
     assert L(EV(next_step="specific_callback"))["sub_disposition"] == "Further Discussion"
     assert L(EV(next_step="specific_callback", vague_postponement=True))["sub_disposition"] == "Vague Deferral"
+    assert L(EV(next_step="further_discussion", vague_postponement=True))["sub_disposition"] == "Vague Deferral"   # SUB order
+    assert L(EV(next_step="information_requested", vague_postponement=True))["sub_disposition"] == "Information Requested"
     assert L(EV(next_step="specific_callback", callback=CB(status="agreed", acknowledged=True, kind="callback", when=W(weekday="wed"))))["sub_disposition"] == "Specific Callback"
-def test_not_assessable_on_follow_up(): assert L(EV(readiness_assessable=False, real_need=False))["lead_quality"] == "Not Assessable"   # AVT-042 pattern
-def test_established_need_is_assessable(): assert L(EV(readiness_assessable=False))["lead_quality"] == "Medium"   # AVT-011/019/020
-def test_refusal_with_established_need_is_low(): assert L(EV(refusal="explicit_refusal", readiness_assessable=False))["lead_quality"] == "Low"   # AVT-010
-def test_booking_resolves_blockers_for_high():   # AVT-009: price asked, then booked for tomorrow
-    assert L(EV(appointment=APPT, unresolved_blockers=["cost_concern"], consultation_when=W(day_ref="tomorrow", hour=2)))["lead_quality"] == "High"
+def test_not_assessable_need_unknown():   assert L(EV(real_need=False))["lead_quality"] == "Not Assessable"   # AVT-042 pattern
+def test_not_assessable_willingness_unknown(): assert L(EV(willingness_unknown=True))["lead_quality"] == "Not Assessable"
+def test_undecided_is_medium():            assert L(EV())["lead_quality"] == "Medium"
+def test_refusal_with_established_need_is_low(): assert L(EV(refusal="explicit_refusal"))["lead_quality"] == "Low"   # AVT-010
+def test_price_resolved_before_booking_is_high():   # LQ High: a price question resolved before commitment does not prevent High
+    assert L(EV(appointment=APPT, consultation_when=W(day_ref="tomorrow", hour=2)))["lead_quality"] == "High"
+def test_booking_with_open_blocker_is_medium():      # LQ High needs no final unresolved blocker, booked or not
+    assert L(EV(appointment=APPT, unresolved_blockers=["cost_concern"], consultation_when=W(day_ref="tomorrow", hour=2)))["lead_quality"] == "Medium"
 def test_curiosity_low():         assert L(EV(curiosity_only=True))["lead_quality"] == "Low"
 def test_long_deferral_low():     assert L(EV(deferral_over_30_days=True))["lead_quality"] == "Low"          # AVT-006 pattern
 def test_follow_up_commitment_high(): assert L(EV(consultation_commitment=True, consultation_when=W(day_ref="day_after")))["lead_quality"] == "High"

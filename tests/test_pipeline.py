@@ -71,7 +71,8 @@ def test_user_message_has_header_and_numbered_turns():
 
 
 def test_system_prompt_size():
-    assert estimate_tokens(load_prompt()[0]) <= 1700  # carries the JSON output spec in json_object mode
+    # carries the JSON output spec in json_object mode; v8+ adds the blocker timeline (2100 + 3300-token transcript fits one request)
+    assert estimate_tokens(load_prompt()[0]) <= 2100
 
 
 def test_direct_flag_logs_direct_labels(tmp_path):

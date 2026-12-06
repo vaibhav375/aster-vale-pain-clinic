@@ -40,8 +40,10 @@ def next_call_at(disposition: str, ev: Evidence, start: datetime) -> str | None:
     if disposition == "Appointment Scheduled":
         return None
     cb = ev.callback
-    # F7/F12: an acknowledged callback with no resolvable day ("after that", "next week after Dussehra") is a vague postponement
+    # F7: the customer's own acknowledged "call me later" with no day is a vague postponement; an agent's unscheduled
+    # promise to call is not (EX4). F10/F12: a callback tied to an undated event is vague.
+    no_day = all(v in ("none", -1) for v in cb.when.model_dump().values())
     vague = (ev.vague_postponement or ev.next_step == "vague_deferral" or cb.status == "cancelled"
              or (_committed(cb) and (_event_open(cb) or is_this_week_only(cb.when)
-                                     or (cb.kind == "callback" and not cb.conditional and all(v in ("none", -1) for v in cb.when.model_dump().values())))))
+                                     or (cb.kind == "callback" and not cb.conditional and no_day and cb.proposer == "customer"))))
     return _days_at_11(start, 3 if vague else 1)

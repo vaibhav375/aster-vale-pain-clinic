@@ -55,18 +55,20 @@ def sub_disposition(disp: str, ev: Evidence, start: datetime) -> str:
     if ev.unresolved_blockers:
         found = {_title(b) for b in ev.unresolved_blockers}
         return next(s for s in SUB_TIEBREAK if s in found)
+    # SUB tie-break with no blocker: Specific Callback, Information Requested, Vague Deferral, Further Discussion
     if valid_callback_time(ev, start):
-        return "Specific Callback"  # SUB tie-break: ranks above Information Requested, Vague Deferral, Further Discussion
-    if ev.next_step == "specific_callback":
-        return "Vague Deferral" if ev.vague_postponement else "Further Discussion"
-    return _title(ev.next_step)
+        return "Specific Callback"
+    if ev.next_step == "information_requested":
+        return "Information Requested"
+    if ev.vague_postponement or ev.next_step == "vague_deferral":
+        return "Vague Deferral"
+    return "Further Discussion"
 
 
 def lead_quality(disp: str, ev: Evidence, start: datetime) -> str:
     if disp == "Invalid Lead":
         return "Not Qualified"
-    # An established need answers "need cannot be established"; the model over-flags readiness otherwise (dev round 1).
-    if disp == "Unable to Assess" or (not ev.readiness_assessable and not ev.real_need):
+    if disp == "Unable to Assess" or not ev.real_need or ev.willingness_unknown:  # need OR willingness not established
         return "Not Assessable"
     if (disp == "Not Interested" or ev.curiosity_only
             or (ev.deferral_over_30_days and disp != "Appointment Scheduled")):
@@ -76,7 +78,7 @@ def lead_quality(disp: str, ev: Evidence, start: datetime) -> str:
     when = resolve_when(ev.consultation_when, day0)
     if (ev.real_need and (disp == "Appointment Scheduled" or ev.consultation_commitment)
             and when is not None and 0 <= day_offset(when, start) <= 6
-            and (disp == "Appointment Scheduled" or not ev.unresolved_blockers)):  # a booking settles earlier objections
+            and not ev.unresolved_blockers):  # LQ High: no final unresolved blocker, booked or not
         return "High"
     return "Medium"
 

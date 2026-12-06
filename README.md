@@ -31,16 +31,17 @@ evidence, token usage, re-asks and any fallback reason for every call, and a sum
 
 ### How it works
 
-One Groq call per transcript extracts **evidence**, not labels: fixed-choice answers (was a slot confirmed, which blockers are still
-open, was a callback acknowledged, the time parts the speakers said) with short verbatim quotes and turn numbers.
+One Groq call per transcript extracts **evidence**, not labels: fixed-choice answers (was a slot confirmed, every reason the customer
+gave with its turn and whether it is still open, was a callback acknowledged, the time parts the speakers said) with short verbatim quotes and turn numbers.
 Each call is sampled 5 times (seeds 42–46) and the evidence is majority-voted field by field before any rule runs; single runs
 changed labels on 13 of 50 calls between identical runs, voted runs on 5 (see `ERROR_ANALYSIS.md`).
-Python then applies the workbook rules: D6 outcome precedence, the allowed parent/child pairs, the tie-break orders, the lead-quality
+Python picks the final stated main unresolved blocker from those reasons (the one the customer calls main, else the open one
+raised last, else the workbook order) and then applies the workbook rules: D6 outcome precedence, the allowed parent/child pairs, the tie-break orders, the lead-quality
 order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/Kolkata`. The model never computes a date.
 
 | File | What it does |
 |---|---|
-| `labeler/prompts/system.md`, `user.md` | The full prompt, with its few-shot examples and version string (v7) |
+| `labeler/prompts/system.md`, `user.md` | The full prompt, with its few-shot examples and version string (v11) |
 | `labeler/preprocess.py` | Turn parsing, numbered `[n] A:/C:` lines, repeated-line removal, middle trim for very long calls |
 | `labeler/schema.py` | Evidence schema (Pydantic, unknown keys rejected); omitted keys mean none/false |
 | `labeler/llm.py` | Groq call, token throttle, retries, one re-ask, disk cache |
@@ -69,7 +70,7 @@ remaining records get fallbacks, the runner says so, and re-running the same com
 
 `--samples N` (default 5): the first sample of every call runs first, then the extra ones. If the daily quota runs out during the
 extra samples, the runner stops sampling and votes with what it has, so a free key gives roughly single-sample labels; no record
-falls back unless its first sample failed. On a paid key a 5-sample run takes about 9 minutes and costs about $0.35.
+falls back unless its first sample failed. On a paid key a 5-sample v11 run costs about $0.44 (about 1.27M tokens, 547K of the prompt tokens cached); with `--tpm 40000` and three runs sharing one key it took 48 minutes.
 `--samples 1` gives the old single-sample behaviour.
 
 Other flags: `--ids A,B` (subset), `--limit N`, `--model`, `--mode strict` (Groq strict JSON schema; about 1K more input tokens per call),

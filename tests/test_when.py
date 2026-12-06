@@ -30,7 +30,9 @@ CASES = [
  (M, dict(day_ref="today", hour=10), None),                                      # 22 past same-day time rejected
  (M, dict(day_ref="next_month"), "2026-12-01T11:00:00+05:30"),                   # 23 F11
  (M, dict(relative_amount=1, relative_unit="months"), "2026-12-09T11:00:00+05:30"),   # 24 F11
- (M, dict(day_of_month=9), "2026-12-09T11:00:00+05:30"),                         # 25 today's 11:00 passed
+ (M, dict(day_of_month=9), None),                                                # 25 F6: today's date, 11:00 passed -> rejected
+ (M, dict(day_of_month=9, month=11, hour=10), None),                             # 25b F6: past same-day time, month given
+ (M, dict(day_of_month=9, hour=4), "2026-11-09T16:00:00+05:30"),                 # 25c today's date, future time
  (M, dict(day_of_month=20), "2026-11-20T11:00:00+05:30"),                        # 26
  (M, dict(relative_amount=1, relative_unit="weeks"), "2026-11-16T11:00:00+05:30"),    # 27
  (M, dict(), None),                                                              # 28

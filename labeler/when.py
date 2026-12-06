@@ -86,6 +86,9 @@ def resolve_when(w: When, start: datetime) -> datetime | None:
             months = (_add_months(today.replace(day=1), k) for k in range(13))
             cands = (m.replace(day=w.day_of_month) for m in months
                      if w.day_of_month <= calendar.monthrange(m.year, m.month)[1])
+        cands = list(cands)
+        if today in cands and _at(today, hm) <= start:
+            return None  # F6: today's date with a past time is rejected, not moved to next month or year
         return _first_after(cands, hm, start)
     elif w.weekday != "none":
         wd = WEEKDAYS.index(w.weekday)

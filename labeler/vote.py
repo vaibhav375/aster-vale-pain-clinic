@@ -13,7 +13,7 @@ from collections import Counter
 
 from labeler.schema import Evidence
 
-SCALARS = ("refusal", "meaningful_conversation", "primary_blocker", "next_step", "real_need", "readiness_assessable",
+SCALARS = ("refusal", "meaningful_conversation", "primary_blocker", "next_step", "real_need", "willingness_unknown",
            "curiosity_only", "deferral_over_30_days", "consultation_commitment", "vague_postponement")
 LISTS = ("invalid_reasons", "unresolved_blockers")
 UNITS = ("appointment", "callback", "consultation_when")

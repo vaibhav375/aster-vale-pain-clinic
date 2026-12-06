@@ -50,6 +50,13 @@ BLOCKERS = ("family_discussion", "cost_concern", "travel_constraint", "current_t
 Blocker = Literal["family_discussion", "cost_concern", "travel_constraint", "current_treatment", "treatment_concern"]
 
 
+class Reason(_M):
+    blocker: Blocker
+    turn: int  # last customer turn that raises it
+    status: Literal["open", "answered", "dropped"]
+    called_main: bool
+
+
 class Evidence(_M):
     invalid_reasons: list[Literal["wrong_contact", "no_pain_need", "outside_service_area", "policy_exclusion", "test_enquiry"]]
     invalid_cite: Cite
@@ -62,13 +69,14 @@ class Evidence(_M):
     blocker_cite: Cite
     next_step: Literal["specific_callback", "information_requested", "vague_deferral", "further_discussion"]
     real_need: bool
-    readiness_assessable: bool
+    willingness_unknown: bool  # LQ Not Assessable: the patient's willingness to consult cannot be established
     curiosity_only: bool
     deferral_over_30_days: bool
     consultation_commitment: bool
     consultation_when: When
     callback: Callback
     vague_postponement: bool
+    reasons: list[Reason] = []  # v8+: the blocker timeline; unresolved_blockers / primary_blocker are derived from it
 
 
 class DirectLabels(_M):
@@ -117,12 +125,28 @@ NEUTRAL = {
     "meaningful_conversation": False,
     "appointment": {"confirmed": False, "mode": "clinic_visit", "cite": _CITE},
     "unresolved_blockers": [], "primary_blocker": "none", "blocker_cite": _CITE, "next_step": "further_discussion",
-    "real_need": False, "readiness_assessable": False, "curiosity_only": False, "deferral_over_30_days": False,
+    "real_need": False, "willingness_unknown": False, "curiosity_only": False, "deferral_over_30_days": False,
     "consultation_commitment": False, "consultation_when": _WHEN,
     "callback": {"status": "none", "proposer": "none", "acknowledged": False, "kind": "none", "conditional": False,
                  "after_unresolved_event": False, "cite": _CITE, "when": _WHEN},
-    "vague_postponement": False,
+    "vague_postponement": False, "reasons": [],
 }
+_REASON = {"turn": -1, "status": "open", "called_main": False}
+
+
+def blockers_from_reasons(reasons: list[dict]) -> tuple[list[str], str]:
+    """D4/SUB: the final stated main unresolved blocker. Open reasons only; one the customer calls the main reason wins,
+    else the one raised last; equal turns fall back to the workbook tie-break order (BLOCKERS order)."""
+    open_ = [r for r in reasons if r["status"] == "open" and r["blocker"] in BLOCKERS]
+    if not open_:
+        return [], "none"
+    last = {}
+    for r in open_:
+        b = r["blocker"]
+        last[b] = max(last.get(b, (-2, False)), (r["turn"], r["called_main"]))
+    order = sorted(last, key=lambda b: (last[b][0], -BLOCKERS.index(b)))
+    main = [b for b in order if last[b][1]]
+    return order, (main or order)[-1]
 
 
 _WEEKDAY = {"monday": "mon", "tuesday": "tue", "wednesday": "wed", "thursday": "thu", "friday": "fri",
@@ -169,7 +193,12 @@ def parse_evidence(text: str, direct: bool) -> Evidence | EvidenceWithDirect:
         if isinstance(data, dict):
             # Invented quote keys carry no label evidence; any other unknown key still fails validation.
             data = {k: v for k, v in data.items() if k in NEUTRAL or k == "direct_labels" or not k.endswith("_cite")}
+            data.pop("readiness_assessable", None)  # v9 and earlier: replaced by willingness_unknown (its omission meant "not assessable")
             data = _fill(_unwrap_turns(_norm_codes(data)), NEUTRAL)
+            if isinstance(data["reasons"], list) and data["reasons"]:  # no timeline (v7 and earlier, or none): keep the fields
+                data["reasons"] = [{**_REASON, **r} if isinstance(r, dict) else r for r in data["reasons"]]
+                if all(isinstance(r, dict) and "blocker" in r for r in data["reasons"]):
+                    data["unresolved_blockers"], data["primary_blocker"] = blockers_from_reasons(data["reasons"])
         return model.model_validate(data)
     except (json.JSONDecodeError, ValidationError) as e:
         raise ValueError(str(e)) from None

@@ -22,7 +22,7 @@ def EV(**kw) -> Evidence:
         meaningful_conversation=True,
         appointment=Appointment(confirmed=False, mode="clinic_visit", cite=NOCITE),
         unresolved_blockers=[], primary_blocker="none", blocker_cite=NOCITE,
-        next_step="further_discussion", real_need=True, readiness_assessable=True,
+        next_step="further_discussion", real_need=True, willingness_unknown=False,
         curiosity_only=False, deferral_over_30_days=False, consultation_commitment=False,
         consultation_when=W(), callback=CB(), vague_postponement=False,
     )
