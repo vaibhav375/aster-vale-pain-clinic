@@ -2,7 +2,7 @@
 
 Labels each call transcript with `disposition`, `sub_disposition`, `lead_quality` and `next_call_at`, following the candidate
 workbook's rules. A Groq model (`openai/gpt-oss-120b`) reads the call and reports facts with quotes; tested Python code turns
-those facts into the four labels. `HOW_IT_WORKS.pdf` explains the design on one page.
+those facts into the four labels. `task1.pdf` explains the design on one page.
 
 **This submission contains:** the runner and its code (`label_calls.py`, `labeler/`), the prompts (`labeler/prompts/`),
 `predictions.jsonl` for the 50 workbook calls and its run log, the error analysis (`ERROR_ANALYSIS.md`, history in

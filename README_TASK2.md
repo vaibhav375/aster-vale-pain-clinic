@@ -1,7 +1,7 @@
 # Task 2: caller gender without a transformer model
 
 Predicts the gender of the main caller in each call transcript (Male, Female or Unknown) with plain Python rules: no
-transformer, no machine-learning library and no API call. `HOW_IT_WORKS.pdf` explains the method on one page;
+transformer, no machine-learning library and no API call. `task2.pdf` explains the method on one page;
 `GENDER_REPORT.md` has the full method, accuracy check and limits.
 
 **This submission contains:** the predictor (`caller_gender.py`, `gender/`), `gender_predictions.jsonl` for the 50 workbook

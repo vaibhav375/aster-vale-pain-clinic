@@ -1,11 +1,11 @@
 #!/bin/sh
 # Build submission_task1.zip and submission_task2.zip from the committed tree (docs/ is export-ignored).
-# Each zip gets its task's README as README.md and its one-page explainer as HOW_IT_WORKS.pdf.
+# Each zip gets its task's README as README.md and its one-page explainer (task1.pdf or task2.pdf).
 # Refuses to ship anything that looks like a key, or a .env file.
 set -e
 git diff --quiet HEAD -- || { echo "uncommitted changes: commit first"; exit 1; }
 for f in predictions.jsonl gender_predictions.jsonl ERROR_ANALYSIS.md GENDER_REPORT.md README_TASK1.md README_TASK2.md \
-         TASK1_HOW_IT_WORKS.pdf TASK2_HOW_IT_WORKS.pdf requirements_task2.txt; do
+         task1.pdf task2.pdf requirements_task2.txt; do
   git cat-file -e "HEAD:$f" 2>/dev/null || { echo "missing from HEAD: $f"; exit 1; }
 done
 out=$(pwd); tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -15,8 +15,8 @@ git archive HEAD | tar -x -C "$tmp/all"
 # Task 1: everything except the Task 2 files
 cp -R "$tmp/all" "$tmp/t1"
 (cd "$tmp/t1" && rm -rf gender caller_gender.py eval_gender.py eval_gender_llm.py gender_predictions.jsonl GENDER_REPORT.md \
-   tests/test_gender.py tests/test_eval_gender.py README_TASK2.md TASK2_HOW_IT_WORKS.pdf requirements_task2.txt package.sh &&
- mv README_TASK1.md README.md && mv TASK1_HOW_IT_WORKS.pdf HOW_IT_WORKS.pdf)
+   tests/test_gender.py tests/test_eval_gender.py README_TASK2.md task2.pdf requirements_task2.txt package.sh &&
+ mv README_TASK1.md README.md)
 
 # Task 2: the predictor, its evaluation and the two shared parsing modules
 (cd "$tmp/all" && for f in caller_gender.py eval_gender.py eval_gender_llm.py gender gender_predictions.jsonl GENDER_REPORT.md \
@@ -24,7 +24,7 @@ cp -R "$tmp/all" "$tmp/t1"
    tests/test_eval_gender.py tests/test_io.py tests/test_preprocess.py pytest.ini .gitignore .gitattributes .env.example; do
    mkdir -p "$tmp/t2/$(dirname "$f")" && cp -R "$f" "$tmp/t2/$f"; done)
 cp "$tmp/all/README_TASK2.md" "$tmp/t2/README.md"
-cp "$tmp/all/TASK2_HOW_IT_WORKS.pdf" "$tmp/t2/HOW_IT_WORKS.pdf"
+cp "$tmp/all/task2.pdf" "$tmp/t2/task2.pdf"
 cp "$tmp/all/requirements_task2.txt" "$tmp/t2/requirements.txt"
 
 for t in 1 2; do

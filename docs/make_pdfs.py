@@ -1,4 +1,4 @@
-"""Build the one-page explainers TASK1_HOW_IT_WORKS.pdf and TASK2_HOW_IT_WORKS.pdf (needs reportlab; not a runtime dependency).
+"""Build the one-page explainers task1.pdf and task2.pdf (needs reportlab; not a runtime dependency).
 
   python docs/make_pdfs.py
 """
@@ -109,7 +109,7 @@ def task1():
                     "reasoning effort (empty answers), a strict JSON schema (too costly) and 9 samples instead of 5 (no gain). "
                     "Each change was measured on the labelled calls before it was kept; the full history is in "
                     "<font face='Mono'>ITERATION_LOG.md</font>.", P)]
-    build("TASK1_HOW_IT_WORKS.pdf", s)
+    build("task1.pdf", s)
 
 
 def task2():
@@ -156,10 +156,10 @@ def task2():
                     "abstains rather than guess. <b>Limits:</b> text only (no voice); calls without sir/ma'am, a name or kin "
                     "words come back Unknown; the cues were built while looking at these 50 calls. Details are in "
                     "<font face='Mono'>GENDER_REPORT.md</font>.", P)]
-    build("TASK2_HOW_IT_WORKS.pdf", s)
+    build("task2.pdf", s)
 
 
 if __name__ == "__main__":
     task1()
     task2()
-    print("TASK1_HOW_IT_WORKS.pdf, TASK2_HOW_IT_WORKS.pdf")
+    print("task1.pdf, task2.pdf")
