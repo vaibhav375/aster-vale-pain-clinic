@@ -93,10 +93,10 @@ added the weekday of a stated date.
 
 | Check | Result |
 |---|---|
-| Workbook rules, clause by clause (`tests/test_workbook_rules.py`) | 94 of 94 pass after the D3 fix; whole suite 333 tests |
+| Workbook rules, clause by clause (`tests/test_workbook_rules.py`) | 94 of 94 pass after the D3 fix; 300 Task 1 tests in all |
 | Malformed input (empty, null or unlabelled transcript, `Z` or offset-less time, non-IST `timezone`, 3,000 turns, Devanagari) | Every record gets a valid output. A null transcript is read as an empty call. A non-text transcript, missing field, bad time or duplicate ID stops the run with the line number |
 | API failures (429 short and long waits, 413, 5xx, invalid JSON, length cut-off, daily quota mid-run) | Fake-client tests: retries or re-asks, then a logged fallback; every input still gets a record |
 | Speaker labels swapped for a whole call | The workbook says labels may be imperfect. `parse_turns` reads roles from the dialogue (clinic talk vs. the caller's own pain and family) and swaps them back. All 50 calls are clearly agent-side as labelled (margin +5 or more), so no output changed |
-| Fresh install | New virtualenv from `requirements.txt` on Python 3.12: 333 tests pass |
+| Fresh install | New virtualenv from `requirements.txt` on Python 3.12: all 300 Task 1 tests pass |
 
 Task 2 (caller gender) is a separate submission with its own README and report.

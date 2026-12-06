@@ -94,7 +94,7 @@ def task1():
          "label pairs, the tie-break orders, the lead-quality order and the callback-time rules F1 to F12, counted from the "
          "call start in India time. Example: no agreed callback but \"call me later\" gives call start + 3 days at 11:00."),
         ("Check.", "Every record is validated. <font face='Mono'>verify_run.py</font> re-creates every label from the logged "
-         "answers and checks that each quote really is in the transcript. 333 tests cover the rules, one per workbook clause."),
+         "answers and checks that each quote really is in the transcript. 300 tests cover the code, including one per workbook rule clause."),
     ])
     s += [Paragraph("Results on the 50 labelled calls", H),
           table([["Disposition", "Sub-disposition", "Lead quality", "Next call at", "All four right", "Weighted score"],

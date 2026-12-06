@@ -7,7 +7,7 @@ those facts into the four labels. `HOW_IT_WORKS.pdf` explains the design on one 
 **This submission contains:** the runner and its code (`label_calls.py`, `labeler/`), the prompts (`labeler/prompts/`),
 `predictions.jsonl` for the 50 workbook calls and its run log, the error analysis (`ERROR_ANALYSIS.md`, history in
 `ITERATION_LOG.md`), checking tools (`verify_run.py`, `evaluate.py`), the data and its converter (`data/`, `make_data.py`)
-and 333 tests (`tests/`).
+and 300 tests (`tests/`).
 
 ## Quick start
 
@@ -129,7 +129,7 @@ callback time with no quote, and callback times whose day or hour words are not 
 scores the fixed split in `data/split.json`. The 15 holdout calls were untouched until the v5 run was scored; later changes
 were made after reading their misses, so the holdout score is optimistic (see `ERROR_ANALYSIS.md`).
 
-Tests: `.venv/bin/python -m pytest -q` (333 tests, including one per workbook rule clause).
+Tests: `.venv/bin/python -m pytest -q` (300 tests, including one per workbook rule clause).
 
 ## Results
 
