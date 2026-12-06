@@ -83,11 +83,13 @@ Other flags: `--ids A,B` (subset), `--limit N`, `--model`, `--mode strict` (Groq
 .venv/bin/python evaluate.py predictions.jsonl --ids all    # scores against data/labeled.jsonl
 ```
 
-`verify_run.py` fails if the output format or IDs are wrong, or if any label is not reproduced by the rules from the logged
+`predictions.log.jsonl` (the run's evidence, samples and token usage) is shipped next to `predictions.jsonl`, so the check runs
+without a key. `verify_run.py` fails if the output format or IDs are wrong, or if any label is not reproduced by the rules from the logged
 evidence. It lists for review: fallbacks, quotes that are not in the transcript or not at their turn, a booking, main blocker or
 callback time with no quote, and callback times whose day or hour words are not near their quote.
 `evaluate.py` reports per-field accuracy, exact match, the weighted score out of 70 and simple baselines; `--ids dev|holdout`
-scores the fixed split in `data/split.json` (15 holdout calls were never used for tuning).
+scores the fixed split in `data/split.json`. The 15 holdout calls were untouched until the v5 run was scored; later changes
+were made after reading their misses, so the holdout score is optimistic (see `ERROR_ANALYSIS.md`).
 
 Tests: `.venv/bin/python -m pytest -q`.
 
