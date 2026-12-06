@@ -1,4 +1,4 @@
-"""Per-call flow: prompt -> one evidence call -> rules -> validated record. Every input ID gets an output."""
+"""Per-call flow: prompt -> evidence call(s) -> majority vote -> rules -> validated record. Every input ID gets an output."""
 import collections
 import json
 import re
@@ -12,6 +12,7 @@ from labeler.llm import (BudgetExceeded, LLMError, TokenThrottle, cache_key, cal
 from labeler.preprocess import parse_turns, render
 from labeler.rules import ALLOWED_PAIRS, fallback_labels, label, validate_output
 from labeler.schema import Evidence, parse_evidence
+from labeler.vote import vote_evidence
 from labeler.when import iso, to_ist
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"
@@ -74,6 +75,16 @@ class RunContext:
     prompt_version: str = ""
     reasoning_effort: str = "low"
     budget_exhausted: bool = False
+    seed: int = 42
+
+
+def _call(rec: dict, ctx: RunContext, i: int):
+    """Sample i of one call: seed 42 + i, and its own cache entry (sample 0 keeps the single-sample key)."""
+    tag = f"{ctx.prompt_version}/{ctx.mode}/{ctx.reasoning_effort}" + (f"/s{i}" if i else "")
+    return call_evidence(ctx.client, model=ctx.model, messages=build_messages(rec, ctx.system, ctx.user_tmpl),
+                         direct=ctx.direct, mode=ctx.mode, max_completion_tokens=ctx.max_completion_tokens,
+                         throttle=ctx.throttle, cache_dir=Path(ctx.cache_dir), reasoning_effort=ctx.reasoning_effort,
+                         seed=ctx.seed + i, cache_key=cache_key(ctx.model, tag, ctx.direct, rec))
 
 
 def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
@@ -85,12 +96,10 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
     try:
         if ctx.budget_exhausted:
             raise BudgetExceeded("daily quota reached earlier in this run")
-        res = call_evidence(ctx.client, model=ctx.model, messages=build_messages(rec, ctx.system, ctx.user_tmpl),
-                            direct=ctx.direct, mode=ctx.mode, max_completion_tokens=ctx.max_completion_tokens,
-                            throttle=ctx.throttle, cache_dir=Path(ctx.cache_dir), reasoning_effort=ctx.reasoning_effort,
-                            cache_key=cache_key(ctx.model, f"{ctx.prompt_version}/{ctx.mode}/{ctx.reasoning_effort}", ctx.direct, rec))
+        res = _call(rec, ctx, 0)
         row.update(evidence=res.evidence, usage=res.usage, attempts=res.attempts, cached=res.cached,
-                   reask_error=res.reask_error)
+                   reask_error=res.reask_error, samples=[res.evidence],
+                   calls=[{"usage": res.usage, "attempts": res.attempts, "cached": res.cached}])
         ev = parse_evidence(json.dumps(res.evidence), ctx.direct)
         if ctx.direct:
             row["direct_labels"] = ev.direct_labels.model_dump()
@@ -111,8 +120,47 @@ def label_record(rec: dict, ctx: RunContext) -> tuple[dict, dict]:
     return out, row
 
 
+def add_samples(recs: list[dict], rows: list[dict], ctx: RunContext, samples: int) -> str | None:
+    """Extra samples 1..samples-1, one pass over all calls at a time, so a quota stop leaves every call with
+    as many samples as possible. Calls that fell back get none. Returns why extra sampling stopped, if it did."""
+    for i in range(1, samples):
+        for rec, row in zip(recs, rows):
+            if row["fallback_reason"] or ctx.budget_exhausted:
+                continue
+            try:
+                res = _call(rec, ctx, i)
+            except BudgetExceeded:
+                ctx.budget_exhausted = True
+                return "daily_quota"
+            except LLMError as e:
+                row["calls"].append({"usage": e.usage, "attempts": e.attempts, "cached": False, "error": str(e)})
+                continue
+            row["samples"].append(res.evidence)
+            row["calls"].append({"usage": res.usage, "attempts": res.attempts, "cached": res.cached})
+    return None
+
+
+def revote(rec: dict, row: dict, ctx: RunContext) -> dict:
+    """Vote over every sample that parses, then apply the rules once to the voted evidence."""
+    evs = []
+    for raw in row["samples"]:
+        try:
+            evs.append(parse_evidence(json.dumps(raw), ctx.direct))
+        except ValueError:
+            continue
+    if ctx.direct:
+        evs = [Evidence.model_validate(e.model_dump(exclude={"direct_labels"})) for e in evs]
+    ev = vote_evidence(evs)
+    row["evidence"] = ev.model_dump()
+    row["unverified_cites"] = verify_cites(ev, parse_turns(rec["transcript"]))
+    out = {"transcript_id": rec["transcript_id"], **label(ev, to_ist(rec["call_started_at"]))}
+    validate_output(out)
+    return out
+
+
 def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=False, ids=None, limit=None,
-        cache_dir=".cache/groq", tpm=8000, max_completion_tokens=2500, mode="json_object", reasoning_effort="medium") -> dict:
+        cache_dir=".cache/groq", tpm=8000, max_completion_tokens=2500, mode="json_object", reasoning_effort="medium",
+        samples=1) -> dict:
     t0 = time.monotonic()
     recs = [r for r in read_inputs(input_path) if ids is None or r["transcript_id"] in set(ids)][:limit]
     if client is None:
@@ -128,24 +176,32 @@ def run(input_path, output_path, *, client=None, model=DEFAULT_MODEL, direct=Fal
         out, row = label_record(rec, ctx)
         outs.append(out)
         rows.append(row)
+    stopped = add_samples(recs, rows, ctx, samples) if samples > 1 else None
+    if samples > 1:
+        for k, (rec, row) in enumerate(zip(recs, rows)):
+            if not row["fallback_reason"] and len(row["samples"]) > 1:
+                outs[k] = revote(rec, row, ctx)
     write_jsonl(output_path, outs)
     p = Path(output_path)
     write_jsonl(str(p.with_name(p.stem + ".log.jsonl")), rows)
 
-    api = [r for r in rows if r["attempts"] and not r["cached"]]
+    calls = [c for r in rows for c in (r.get("calls") or [{"usage": r["usage"], "attempts": r["attempts"], "cached": r["cached"]}])]
     tok = collections.Counter()
-    for r in api:
-        tok.update(r["usage"])
-    used = [r["usage"] for r in rows if r["usage"]]
-    per_call = sum(u["prompt_tokens"] + u["completion_tokens"] for u in used) / len(used) if used else 0
-    counted = sum(u["prompt_tokens"] - u["cached_tokens"] + u["completion_tokens"] for u in used) / len(used) if used else 0
+    for c in calls:
+        if c["attempts"] and not c["cached"]:
+            tok.update(c["usage"])
+    used = [r for r in rows if r["usage"]]  # per record, all its samples together
+    rec_calls = [[c["usage"] for c in (r.get("calls") or [{"usage": r["usage"]}]) if c["usage"]] for r in used]
+    per_call = sum(u["prompt_tokens"] + u["completion_tokens"] for us in rec_calls for u in us) / len(used) if used else 0
+    counted = sum(u["prompt_tokens"] - u["cached_tokens"] + u["completion_tokens"] for us in rec_calls for u in us) / len(used) if used else 0
     pin, pcached, pout = PRICES.get(model, (0, 0, 0))
     cost = ((tok["prompt_tokens"] - tok["cached_tokens"]) * pin + tok["cached_tokens"] * pcached
             + tok["completion_tokens"] * pout) / 1e6
     summary = {
         "model": model, "prompt_version": version, "mode": mode, "reasoning_effort": reasoning_effort, "direct": direct, "records": len(rows),
-        "api_calls": sum(r["attempts"] for r in rows if not r["cached"]),
-        "cache_hits": sum(r["cached"] for r in rows),
+        "samples": samples, "extra_samples_stopped": stopped,
+        "api_calls": sum(c["attempts"] for c in calls if not c["cached"]),
+        "cache_hits": sum(bool(c["cached"]) for c in calls),
         "fallbacks": dict(collections.Counter(r["fallback_reason"].split(":")[0] for r in rows if r["fallback_reason"])),
         "prompt_tokens": tok["prompt_tokens"], "cached_tokens": tok["cached_tokens"],
         "completion_tokens": tok["completion_tokens"], "est_cost_usd": round(cost, 4),

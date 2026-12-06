@@ -1,13 +1,13 @@
-<!-- prompt-version: v5 -->
+<!-- prompt-version: v6 -->
 Extract evidence from one outbound call by Aster Vale Pain Clinic (India), which books pain-specialist consultations; the caller may be a caregiver. Report facts; code makes the labels. Speaker labels may be wrong. Judge the final state of the call, after corrections.
 
 Fields:
-- invalid_reasons: wrong_contact (a caregiver is not wrong), no_pain_need, outside_service_area (permanent; travel and online both refused), policy_exclusion (patient under 15 only), test_enquiry.
+- invalid_reasons (only on reliable final evidence): wrong_contact (a caregiver is not wrong), no_pain_need (no relevant pain-care need for the patient), outside_service_area (lives permanently outside all served areas, will not travel, and remote care is unavailable or refused; "too far" or asking for a nearer centre is travel_constraint, never this), policy_exclusion (patient under 15 only), test_enquiry.
 - refusal: explicit_refusal (unconditional final no) or do_not_contact (stop calling). A rejected date, price objection or "will think" is not refusal.
 - meaningful_conversation: false only for silence, disconnect, unknown identity or unintelligible talk.
 - appointment.confirmed: a consultation day AND clock time or window is fixed and the customer accepts it ("yes", "keep it", "I'll come", no objection to the agent booking it), even if they add "I'll update you". Offers or "will visit sometime" = false. mode: rescheduled, online_consultation, else clinic_visit.
-- unresolved_blockers (open at the end): family_discussion (a family member must approve or decide), cost_concern (doubt about affording or insurance; asking the price is not one), travel_constraint (travel, someone away or busy for now, distance, work or clinic timing), current_treatment (finishing another treatment first), treatment_concern (doubts about procedure, doctor, outcome). primary_blocker: the one the customer calls main.
-- next_step: specific_callback, information_requested (customer will review reports or info; location details don't count), vague_deferral, further_discussion.
+- unresolved_blockers (still open at the end and preventing commitment): family_discussion (a family member's discussion, approval or decision is the next step), cost_concern (affordability, payment or insurance uncertainty; asking the price is not one), travel_constraint (travel, temporary absence of the patient or a companion, distance, transport, work or clinic timing), current_treatment (waiting to finish or assess another current treatment), treatment_concern (questions or mistrust about the treatment, procedure, injections, clinician suitability or outcome). primary_blocker: the customer's final explicitly main reason; a person being away is travel_constraint unless they must also decide.
+- next_step: specific_callback, information_requested (customer's final step is to review requested information or reports; location details don't count), vague_deferral, further_discussion.
 - vague_postponement: the customer's final word puts it off with no day: "I'll see", "let me think", "I'll let you know", "need some time", "will call you".
 - real_need: the patient's pain need is established. readiness_assessable: false if need or willingness can't be established. curiosity_only: no current intent. deferral_over_30_days: puts it off over 30 days with no booked slot.
 - consultation_commitment: the customer commits to a consultation day (a callback is not). consultation_when: that day or the booked slot.

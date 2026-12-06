@@ -68,3 +68,19 @@ def test_lightly_trimmed_quote_is_not_flagged():   # model dropped "right now" f
     r = verify([{"transcript_id": "T1", **label(ev, to_ist(START))}],
                [{"transcript_id": "T1", "evidence": ev.model_dump(), "fallback_reason": None}], [rec])
     assert r["flags"] == {}
+
+
+def test_voted_evidence_that_the_samples_do_not_produce_is_a_mismatch():
+    good = cb("Okay, call me tomorrow at 4.", 2, day_ref="tomorrow", hour=4)
+    other = EV(next_step="vague_deferral", vague_postponement=True)
+    row = {"transcript_id": "T1", "evidence": good.model_dump(), "fallback_reason": None,
+           "samples": [other.model_dump(), other.model_dump(), good.model_dump()]}   # the vote is `other`, not `good`
+    r = verify([{"transcript_id": "T1", **label(good, to_ist(START))}], [row], [REC])
+    assert r["replay_mismatch"] and "vote" in r["replay_mismatch"][0]
+
+
+def test_voted_evidence_matching_its_samples_passes():
+    good = cb("Okay, call me tomorrow at 4.", 2, day_ref="tomorrow", hour=4)
+    row = {"transcript_id": "T1", "evidence": good.model_dump(), "fallback_reason": None,
+           "samples": [good.model_dump(), EV().model_dump(), good.model_dump()]}
+    assert verify([{"transcript_id": "T1", **label(good, to_ist(START))}], [row], [REC])["replay_mismatch"] == []

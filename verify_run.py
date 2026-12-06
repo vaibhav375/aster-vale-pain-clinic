@@ -2,12 +2,14 @@
 
   verify_run.py runs/final.jsonl [--log runs/final.log.jsonl] [--input data/input_50.jsonl]
 
-Hard failures (exit 1): output format or IDs wrong; a label that the rules do not reproduce from the logged evidence.
+Hard failures (exit 1): output format or IDs wrong; a label that the rules do not reproduce from the logged evidence;
+logged evidence that a fresh majority vote over the logged samples does not reproduce.
 Review flags (exit 0): fallbacks; a cited quote that is not in the transcript or not at its turn; a label-driving claim
 (booking, callback time, main blocker) with no quote; a callback time whose day or hour words are not near its quote.
 """
 import argparse
 import collections
+import json
 import re
 import sys
 from pathlib import Path
@@ -17,7 +19,8 @@ from labeler.callback import valid_callback_time
 from labeler.io import read_inputs
 from labeler.preprocess import parse_turns
 from labeler.rules import label
-from labeler.schema import Evidence
+from labeler.schema import Evidence, parse_evidence
+from labeler.vote import vote_evidence
 from labeler.when import to_ist
 
 CITES = ("appointment.cite", "blocker_cite", "callback.cite")
@@ -111,6 +114,11 @@ def verify(preds: list[dict], log_rows: list[dict], recs: list[dict]) -> dict:
         want = {"transcript_id": tid, **label(ev, start)}
         if want != p:
             report["replay_mismatch"].append(f"{tid}: output {p} != rules {want}")
+        if len(row.get("samples") or []) > 1:
+            voted = vote_evidence([parse_evidence(json.dumps({k: v for k, v in x.items() if k != "direct_labels"}), False)
+                                  for x in row["samples"]])
+            if voted != ev:
+                report["replay_mismatch"].append(f"{tid}: logged evidence != vote over its {len(row['samples'])} samples")
         flags = cite_problems(ev, turns)
         if p["disposition"] == "Appointment Scheduled" and not ev.appointment.cite.quote:
             flags.append("booking with no quote")

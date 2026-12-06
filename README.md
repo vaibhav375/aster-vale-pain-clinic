@@ -33,22 +33,25 @@ evidence, token usage, re-asks and any fallback reason for every call, and a sum
 
 One Groq call per transcript extracts **evidence**, not labels: fixed-choice answers (was a slot confirmed, which blockers are still
 open, was a callback acknowledged, the time parts the speakers said) with short verbatim quotes and turn numbers.
+Each call is sampled 5 times (seeds 42–46) and the evidence is majority-voted field by field before any rule runs; single runs
+changed labels on 13 of 50 calls between identical runs, voted runs on 5 (see `ERROR_ANALYSIS.md`).
 Python then applies the workbook rules: D6 outcome precedence, the allowed parent/child pairs, the tie-break orders, the lead-quality
 order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/Kolkata`. The model never computes a date.
 
 | File | What it does |
 |---|---|
-| `labeler/prompts/system.md`, `user.md` | The full prompt, with its few-shot examples and version string (v5) |
+| `labeler/prompts/system.md`, `user.md` | The full prompt, with its few-shot examples and version string (v6) |
 | `labeler/preprocess.py` | Turn parsing, numbered `[n] A:/C:` lines, repeated-line removal, middle trim for very long calls |
 | `labeler/schema.py` | Evidence schema (Pydantic, unknown keys rejected); omitted keys mean none/false |
 | `labeler/llm.py` | Groq call, token throttle, retries, one re-ask, disk cache |
+| `labeler/vote.py` | Majority vote over the evidence samples of one call |
 | `labeler/rules.py`, `callback.py`, `when.py` | All label logic, deterministic and unit-tested |
 | `labeler/pipeline.py` | Runs the batch; never drops a record |
 
 ### Settings
 
 - Model `openai/gpt-oss-120b` (checked against the key's model list at start; no silent switch).
-- `temperature=0`, `top_p=1`, `seed=42`, `reasoning_effort="medium"`, `max_completion_tokens=2500`, `response_format={"type": "json_object"}`.
+- `temperature=0`, `top_p=1`, `seed=42` (+1 per extra sample), `--samples 5`, `reasoning_effort="medium"`, `max_completion_tokens=2500`, `response_format={"type": "json_object"}`.
 - Throttle: rolling 60-second window under 8,000 tokens/min (`--tpm`), counting the reserved completion tokens.
 - Retries: 429 waits `retry-after` up to 120 s, at most 3 times; a longer wait means the daily quota is spent. 5xx, timeouts and
   connection errors retry after 2 s and 4 s. 413 and other 4xx fail at once. HTTP timeout 60 s; the SDK's own retries are off.
@@ -63,6 +66,11 @@ About 45–60 minutes for 50 calls on a free key, set by the 8K tokens/min limit
 counted against the 200K tokens/day limit (Groq does not count cached prompt tokens). If the daily quota runs out mid-run, the
 remaining records get fallbacks, the runner says so, and re-running the same command later fills them in from where it stopped.
 `--reasoning-effort low` uses about 165K tokens but scored much worse on dev calls (see `ERROR_ANALYSIS.md`).
+
+`--samples N` (default 5): the first sample of every call runs first, then the extra ones. If the daily quota runs out during the
+extra samples, the runner stops sampling and votes with what it has, so a free key gives roughly single-sample labels; no record
+falls back unless its first sample failed. On a paid key a 5-sample run takes about 9 minutes and costs about $0.35.
+`--samples 1` gives the old single-sample behaviour.
 
 Other flags: `--ids A,B` (subset), `--limit N`, `--model`, `--mode strict` (Groq strict JSON schema; about 1K more input tokens per call),
 `--cache-dir`, `--direct-labels` (dev only: also asks the model for the four labels, for comparison).
@@ -92,7 +100,9 @@ Rules over the transcript text: how the agent addresses the caller (sir/ma'am, M
 and the caller's stated name, looked up in a 23,844-name Indian electoral-roll table (CC0), then a hand list, then a small
 letter-pattern Naive Bayes model for unseen names. Cues are weighted and capped, a call handed to another person is scored on
 the segment where the main caller speaks most, and weak or conflicting evidence returns `Unknown` instead of a guess.
-See `GENDER_REPORT.md` for method, accuracy against reviewed reference labels and limits.
+See `GENDER_REPORT.md` for method and limits. Its 50/50 figure is agreement with reference labels drafted from the same
+kinds of cues (11 of them checked by hand), so it shows consistency, not independent accuracy; the name model's own held-out check
+(names it never saw in training) is the independent number.
 
 ## Results
 
