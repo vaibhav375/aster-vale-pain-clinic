@@ -22,6 +22,10 @@ def test_cancelled_is_vague():    assert next_call_at(FU, EV(callback=CB(status=
 def test_after_event_is_vague():  assert next_call_at(FU, EV(callback=CB(after_unresolved_event=True, when=W(week_qualifier="next"), **ok)), START) == "2026-11-12T11:00:00+05:30"
 def test_after_event_with_explicit_date_is_specific():   # AVT-023: "I'll contact you again on the 22nd" / "Okay"
     assert next_call_at(FU, EV(callback=CB(after_unresolved_event=True, when=W(day_of_month=22), **ok)), START) == "2026-11-22T11:00:00+05:30"
+def test_agreed_callback_with_no_day_is_vague():   # AVT-020 "I'll call you after that." / AVT-024 "next week after Dussehra"
+    assert next_call_at(FU, EV(callback=CB(**ok)), START) == "2026-11-12T11:00:00+05:30"
+def test_conditional_callback_with_no_day_is_not_vague():
+    assert next_call_at(FU, EV(callback=CB(conditional=True, **ok)), START) == "2026-11-10T11:00:00+05:30"
 def test_this_week_is_vague():    assert next_call_at(FU, EV(callback=CB(when=W(week_qualifier="this"), **ok)), START) == "2026-11-12T11:00:00+05:30"
 def test_past_time_not_repaired():assert next_call_at(FU, EV(callback=CB(when=W(day_ref="today", hour=10), **ok)), START) == "2026-11-10T11:00:00+05:30"
 def test_f12_confirmation_call_with_appointment():

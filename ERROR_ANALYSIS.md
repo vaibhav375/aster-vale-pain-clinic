@@ -57,7 +57,7 @@ Cost: about 1,000 completion tokens per call at medium versus about 380 at low.
 
 Groq does not count cached tokens toward rate limits (Groq rate-limit and prompt-caching docs), so "counted" is what the 200K daily limit sees.
 
-## Prompt v5 at medium effort, then voting and v6
+## Prompt v5 at medium effort, then voting, v6 and v7
 
 | # | Change | Reason | Before → after |
 |---|---|---|---|
@@ -68,17 +68,26 @@ Groq does not count cached tokens toward rate limits (Groq rate-limit and prompt
 | 13 | A stated day of the month beats a weekday or "next week" given with it | Found after the final run by `verify_run.py` (no gold): AVT-017 "call you on the 26th" came out as Monday the 19th because the model also gave the 26th's weekday | next_call_at 0.76 → 0.78 on all 50; rules only, re-applied from the cache with no API calls |
 | 14 | Self-consistency: 5 samples per call (seeds 42–46), evidence majority-voted field by field, rules unchanged | Two identical single-sample runs disagreed on 13/50 calls (5 on disposition) | flips 13 → 5 calls, disposition flips 5 → 0 (prompt v5) |
 | 15 | Prompt v6: blocker and invalid-reason definitions copied from the workbook's SUB/D1 wording (temporary absence is travel, clinician suitability is a treatment concern, "too far" is never outside service area) | Family/Travel and Travel/Treatment confusions; voted v5 runs turned "far" into Invalid Lead on AVT-024, 025, 034 | 57.2 / 55.2 → 58.6 / 58.2 on all 50 (two voted runs each) |
+| 16 | Rules: an acknowledged callback with no day at all ("I'll call you after that", "next week after Dussehra") is a vague postponement (+3 days, F7/F12) | 8 of 12 next-call misses were the +1/+3 default gap; AVT-020 and 024 had an agreed callback but no time | replayed on both v6 runs: +2 calls each, no losses (58.6 → 59.4, 58.2 → 59.0) |
+| 17 | Prompt v7: the primary blocker is the one behind the customer's last stated reason; an objection set aside earlier is dropped; "discuss at home" is family; "away for now" is travel even with a callback; waiting on another procedure is current treatment; "will research the procedures" or "the doctor must review my case first" is a treatment concern; "once she is back" / "in two to five days" is a vague postponement | Sub-disposition misses kept an earlier objection over the final reason (AVT-043, 034) or missed the blocker (AVT-017, 018); next-call misses under-flagged postponements | with row 16 on both: 59.4 / 59.0 → 60.0 / 61.5 on all 50; holdout 58.7 / 57.3 → 59.7 / 62.3 |
 
-Rows 14–15 were made after the holdout had been scored and read, so no clean held-out set is left for them.
+Rows 14–17 were made after the holdout had been scored and read, so no clean held-out set is left for them.
 
 Probe on 6 dev calls (3 that low effort got wrong, 3 it got right): 24/24 fields. Counted tokens ≈ 175K per 50 without re-asks, 211K with the one re-ask it had (now fixed by row 11).
 That leaves little margin under the 200K daily limit: a long transcript or a cold prompt cache can push a full run over. The runner then writes fallbacks for the rest and says to re-run; finished calls come from the disk cache, so the re-run only pays for the missing ones.
 
-## Final run (prompt v6, 5-sample vote: the submitted `predictions.jsonl`)
+## Final run (prompt v7, 5-sample vote: the submitted `predictions.jsonl`)
 
-**Honest estimate for unseen calls: about 52–58 out of 70.** The low end is the single-sample v5 pipeline on the holdout before
-anything was changed after it was scored. The high end is the voted v6 pipeline, whose changes were made after reading holdout
+**Honest estimate for unseen calls: about 52–60 out of 70.** The low end is the single-sample v5 pipeline on the holdout before
+anything was changed after it was scored. The high end is the voted v7 pipeline, whose changes were made after reading holdout
 misses, so its holdout number is optimistic.
+
+v7 beat v6 on dev and holdout in both runs, but the sub-disposition itself did not move: v7 fixed AVT-017 and 043 and
+broke AVT-001 and 020 (it now picks a final family discussion where the gold keeps the earlier travel constraint). The
+gain came from next call (row 16 and the postponement wording), AVT-050's disposition (no longer read as a booking) and
+lead quality. Pooling both runs into a 10-sample vote scores 61.1, between the two runs, so it was not adopted. Further
+prompt rounds against the same 50 calls were stopped here: the gold's own Family/Travel choices are not consistent enough
+to tune against without fitting noise.
 
 ### Run-to-run variance
 
@@ -88,7 +97,8 @@ Temperature 0 does not make gpt-oss-120b deterministic on Groq. Same command, fr
 |---|---|---|---|---|
 | v5, 1 sample | 13 | 5 | 56.7 / 56.2 | 52.3 / 60.7 |
 | v5, 5-sample vote | 5 | 0 | 57.2 / 55.2 | 54.0 / 54.0 |
-| v6, 5-sample vote (submitted) | 6 | 0 | **58.6** / 58.2 | 58.7 / 57.3 |
+| v6, 5-sample vote | 6 | 0 | 58.6 / 58.2 | 58.7 / 57.3 |
+| v7 + row 16, 5-sample vote (submitted) | 9 | 0 | **60.0** / 61.5 | 59.7 / 62.3 |
 
 A single run's holdout score swung by 8 points on identical settings, so the 15-call holdout cannot rank pipelines that
 differ by 1–2 points. Voting's main gain is stability: the disposition no longer flips, and the remaining flips are
@@ -96,23 +106,24 @@ sub-disposition and next-call calls the samples split on (AVT-013, 032, 040 for 
 
 ### Submitted run
 
-`runs/v6_a` copied to `predictions.jsonl`: 250 API calls, 0 fallbacks, 796 s with two runs sharing the key, about $0.40.
+`runs/v7_a` (the first of the two runs, chosen before scoring, as for v6) copied to `predictions.jsonl`: 250 API calls,
+0 fallbacks, 882 s with two runs sharing the key, about $0.42; 905K prompt tokens (464K cached), 276K completion tokens.
 
 | Split | Disposition | Sub-disposition | Lead quality | Next call at | Exact match | Weighted /70 |
 |---|---|---|---|---|---|---|
-| All 50 | 0.96 | 0.76 | 0.92 | 0.76 | 0.58 | **58.6** |
-| Dev (35) | 0.943 | 0.743 | 0.943 | 0.771 | 0.600 | 58.57 |
-| Holdout (15, post-holdout changes: optimistic) | 1.000 | 0.800 | 0.867 | 0.733 | 0.533 | 58.67 |
+| All 50 | 0.98 | 0.76 | 0.94 | 0.80 | 0.60 | **60.0** |
+| Dev (35) | 0.971 | 0.714 | 0.943 | 0.857 | 0.629 | 60.14 |
+| Holdout (15, post-holdout changes: optimistic) | 1.000 | 0.867 | 0.933 | 0.667 | 0.533 | 59.67 |
 
 `verify_run.py`: 0 format errors, 0 replay mismatches (the logged evidence equals the vote over the logged samples), 0 fallbacks;
-3 records flagged by the strict date-word check (AVT-014, 023, 049), all with correct callback times.
+2 records flagged by the strict date-word check (AVT-014 "Friday", AVT-049 "the 21st"), both with correct callback times.
 
-**Remaining misses (21 calls):** sub-disposition category choice on 11 (Travel vs Family on 034, 043; Travel vs Treatment
-Concern on 047; Cost vs Family on 049; Cost vs Current Treatment on 038; Specific Callback vs Travel on 017; Vague Deferral
-or Information Requested vs a blocker on 015, 018, 032; Travel vs Current Treatment on 030); the +1/+3 default gap on 8
-(the vague-postponement flag, pattern 2 below); AVT-042 read as a refusal and AVT-050 as a confirmed visit. Invalid Lead,
-Unable to Assess, Rescheduled, Online Consultation and Do Not Contact never occur in the 50 labels, so those paths are
-tested only by unit tests.
+**Remaining misses (20 calls):** sub-disposition category choice on 12 (Family picked over the gold's Travel on 001, 020;
+Travel over Family on 034; Travel over Treatment Concern on 047; Family over Cost on 049; Treatment Concern over Current
+Treatment on 038; Travel over Current Treatment on 030; Vague Deferral or a blocker against the gold's Further Discussion,
+Treatment Concern or Vague Deferral on 015, 018, 032; AVT-042 and 050 below); next call on 10, mostly the +1/+3 default
+(AVT-003, 013, 015, 031, 034, 035, 040, 043, 048); AVT-042 read as a refusal. Invalid Lead, Unable to Assess, Rescheduled,
+Online Consultation and Do Not Contact never occur in the 50 labels, so those paths are tested only by unit tests.
 
 ## Previous submitted run (prompt v5, single sample)
 

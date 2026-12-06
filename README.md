@@ -40,7 +40,7 @@ order and F1–F12 for `next_call_at`, computed from `call_started_at` in `Asia/
 
 | File | What it does |
 |---|---|
-| `labeler/prompts/system.md`, `user.md` | The full prompt, with its few-shot examples and version string (v6) |
+| `labeler/prompts/system.md`, `user.md` | The full prompt, with its few-shot examples and version string (v7) |
 | `labeler/preprocess.py` | Turn parsing, numbered `[n] A:/C:` lines, repeated-line removal, middle trim for very long calls |
 | `labeler/schema.py` | Evidence schema (Pydantic, unknown keys rejected); omitted keys mean none/false |
 | `labeler/llm.py` | Groq call, token throttle, retries, one re-ask, disk cache |
